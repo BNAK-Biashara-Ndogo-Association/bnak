@@ -7,13 +7,16 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 import type { NitroConfig } from "nitro/types";
-import type { ConfigEnv } from "vite";
+import { loadEnv, type ConfigEnv } from "vite";
 
 // Bundle dependencies so .output can run on a separate host.
 const standaloneNitro = { preset: "node-server", noExternals: true } satisfies NitroConfig;
 
 export default function config(env: ConfigEnv) {
-  const standalone = env.mode === "standalone";
+  const standalone =
+    env.mode === "standalone" ||
+    (env.command === "build" &&
+      loadEnv(env.mode, process.cwd(), "VITE_").VITE_BNAK_STANDALONE === "true");
   return defineConfig({
     ...(standalone
       ? {
@@ -23,6 +26,11 @@ export default function config(env: ConfigEnv) {
       : {}),
     tanstackStart: {
       server: { entry: "server" },
+    },
+    vite: {
+      define: {
+        "import.meta.env.VITE_BNAK_STANDALONE": JSON.stringify(String(standalone)),
+      },
     },
     plugins: [
       VitePWA({

@@ -17,7 +17,7 @@ export function GoogleSignInButton({ destination, disabled = false }: { destinat
     try {
       sessionStorage.setItem(GOOGLE_RETURN_KEY, target);
       const callback = `${window.location.origin}/auth/callback`;
-      if (import.meta.env.MODE === "standalone") {
+      if (import.meta.env.VITE_BNAK_STANDALONE === "true") {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: callback },

@@ -46,3 +46,13 @@ npm run dev
 5. **Verify before cutover.** Test Google and email sign-in, password reset, account-scoped draft and document access, and M-Pesa receipt finalization. Keep `https://biasharandogo.com/api/public/mpesa/callback` routed to the deployment handling payments. The application currently uses that fixed callback address.
 
 The standalone build uses Supabase for Google sign-in. The loan-readiness AI and automated parcel-agent WhatsApp notifications still require separate Lovable gateway credentials. Both features report missing configuration when those credentials are absent. The public WhatsApp contact link works independently.
+
+### Hostinger GitHub deployment
+
+Choose **Nitro**, Node.js **22.x**, repository root `./`, and package manager **npm**. Set the build command to `npm run build`, the output directory to `.output`, and the entry file relative to that directory to `server/index.mjs`. Add `VITE_BNAK_STANDALONE=true` to the build environment alongside the two public Supabase values. Confirm the build log shows `preset: node-server`.
+
+### Moving the production backend
+
+Restore a production database export into the destination Supabase project before connecting it to the live site. Include Auth users and identities, and transfer the private Storage objects separately while preserving bucket names and object paths. Configure Auth providers, redirect URLs, email delivery, and any database jobs or external callbacks in the destination. Expect users to sign in again if the projects use different signing keys. [Supabase restore guide](https://supabase.com/docs/guides/platform/clone-project)
+
+Deploy against the restored project on a staging URL. Verify that existing members can sign in and access their applications and private documents, that staff permissions still work, and that a verified payment can finalize. Coordinate the final data sync and the production domain switch so writes and Daraja callbacks go to the intended backend during cutover.
