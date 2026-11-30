@@ -47,10 +47,29 @@ export const submitMembership = createServerFn({ method: "POST" })
     const id = d.submissionId ?? crypto.randomUUID();
     const client = context.supabase;
     const { data: account, error: accountError } = await client.auth.getUser();
-    if (accountError || !account.user?.email_confirmed_at || !account.user.email) return { ok: false, errors: { form: "Confirm your account email before registering." } };
+    if (accountError || account.user?.id !== context.userId || !account.user.email_confirmed_at || !account.user.email) return { ok: false, errors: { form: "Confirm your account email before registering." } };
     if (d.email.toLowerCase() !== account.user.email.toLowerCase()) return { ok: false, errors: { email: "Use your verified account email." } };
-    const { data: profile, error: profileError } = await client.from("profiles").select("full_name, phone").eq("id", context.userId).single();
-    if (profileError || !profile) return { ok: false, errors: { form: "Your account details could not be loaded. Please try again." } };
+    const readProfile = () => client.from("profiles").select("full_name, phone").eq("id", context.userId).maybeSingle();
+    let { data: profile, error: profileError } = await readProfile();
+    if (!profileError && !profile) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        // A restored Auth user can predate the profile trigger. Never overwrite a profile
+        // created by the trigger or by another registration request.
+        const { error: createError } = await supabaseAdmin.from("profiles").upsert(
+          { id: account.user.id, full_name: d.fullName, phone: normalizePhone(d.phone) },
+          { onConflict: "id", ignoreDuplicates: true },
+        );
+        if (createError) console.error("Membership profile recovery failed", createError.code);
+        else ({ data: profile, error: profileError } = await readProfile());
+      } catch {
+        console.error("Membership profile recovery is unavailable");
+      }
+    }
+    if (profileError || !profile) {
+      console.error("Membership profile unavailable to its owner", profileError?.code ?? "no_visible_row");
+      return { ok: false, errors: { form: "Your account details could not be loaded. Please try again." } };
+    }
     const { data: existing } = await client.from("membership_applications")
       .select("id,bnak_member_number,membership_type,payment_status")
       .eq("user_id", context.userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
