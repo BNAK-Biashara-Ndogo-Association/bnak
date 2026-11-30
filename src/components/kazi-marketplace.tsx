@@ -11,12 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getKaziChat, getKaziPartnerContact, getMemberKaziCommissions, getMyKaziDashboard, getPublicKaziListings, joinKaziOpportunity, trackKaziReferral } from "@/lib/kazi.functions";
 import { filterKaziListings, KAZI_CATEGORIES, KAZI_CONTACT_CHANNELS, kaziContactHref, kaziCommissionLabel, kaziReferralUrl } from "@/lib/kazi-rules";
-import farmersHarvest from "@/assets/kenyan-farmers-harvest.jpg.asset.json";
-import juaKali from "@/assets/jua-kali-artisan.jpg.asset.json";
-import tailorShop from "@/assets/kenyan-tailor-shop.jpg.asset.json";
+import farmersHarvest from "@/assets/kenyan-farmers-harvest.jpg";
+import juaKali from "@/assets/jua-kali-artisan.jpg";
+import tailorShop from "@/assets/kenyan-tailor-shop.jpg";
 import { COUNTIES } from "@/lib/site-data";
-import honey from "@/assets/kazi-sample-honey.jpg.asset.json";
-import delivery from "@/assets/kazi-sample-delivery.jpg.asset.json";
+import honey from "@/assets/kazi-sample-honey.jpg";
+import delivery from "@/assets/kazi-sample-delivery.jpg";
 
 const money = (value: number) => `KSh ${value.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
 type Listing = Omit<Awaited<ReturnType<typeof getPublicKaziListings>>["listings"][number], "stock_quantity" | "price_unit" | "availability" | "service_details" | "county"> & { commission_type?: string; commission_value?: number; stock_quantity: number | null; price_unit: string | null; availability: string | null; service_details: string | null; county: string | null };
@@ -24,11 +24,11 @@ type Contact = { company_name: string; contact_person: string; contact_position:
 
 const sampleBase = { partner_tier: "county", created_at: "", stock_quantity: null, price_unit: null, availability: null, service_details: null };
 const SAMPLE_LISTINGS: Listing[] = [
-  { ...sampleBase, id: "sample-goods-hamper", title: "Fresh Farm Vegetable Hamper", kind: "product", description: "Fresh Kenyan sukuma wiki, spinach, tomatoes, onions and seasonal produce packed for family or restaurant orders.", price: 1500, commission_type: "percentage", commission_value: 10, partner_name: "Shamba Fresh Growers", county: "Nakuru", imageUrl: farmersHarvest.url, stock_quantity: 120, price_unit: "per hamper" },
-  { ...sampleBase, id: "sample-goods-honey", title: "Pure Baringo Honey, 500 g", kind: "product", description: "Raw, unblended honey from Baringo beekeepers, packed in sealed glass jars for shops, supermarkets and households.", price: 650, commission_type: "fixed", commission_value: 60, partner_name: "Asali Bora Co-op", partner_tier: "national", county: null, imageUrl: honey.url, stock_quantity: 300, price_unit: "per jar" },
-  { ...sampleBase, id: "sample-goods-jiko", title: "Jua Kali Energy-Saving Jiko", kind: "product", description: "Hand-made metal cooking stove with a ceramic liner that uses up to 40% less charcoal. Ideal for homes and food kiosks.", price: 2200, commission_type: "percentage", commission_value: 8, partner_name: "Kisumu Jua Kali Works", county: "Kisumu", imageUrl: juaKali.url, stock_quantity: 45, price_unit: "per piece" },
-  { ...sampleBase, id: "sample-service-delivery", title: "Same-Day Boda Parcel Delivery", kind: "service", description: "Reliable same-day delivery of parcels and stock from wholesalers to shops, with SMS confirmation on drop-off.", price: 250, commission_type: "fixed", commission_value: 30, partner_name: "Haraka Riders", county: "Mombasa", imageUrl: delivery.url, availability: "Mon–Sat, 7am–8pm", service_details: "Within 15 km of Mombasa town · up to 20 kg" },
-  { ...sampleBase, id: "sample-service-tailoring", title: "Uniform & Branded Wear Tailoring", kind: "service", description: "Custom school uniforms, staff shirts and branded aprons made to measure for schools, salons and small businesses.", price: 1200, commission_type: "percentage", commission_value: 12, partner_name: "Mshonaji Studio", partner_tier: "national", county: null, imageUrl: tailorShop.url, availability: "Orders taken daily · 5–7 day turnaround", service_details: "Price per garment · minimum order 10 pieces" },
+  { ...sampleBase, id: "sample-goods-hamper", title: "Fresh Farm Vegetable Hamper", kind: "product", description: "Fresh Kenyan sukuma wiki, spinach, tomatoes, onions and seasonal produce packed for family or restaurant orders.", price: 1500, commission_type: "percentage", commission_value: 10, partner_name: "Shamba Fresh Growers", county: "Nakuru", imageUrl: farmersHarvest, stock_quantity: 120, price_unit: "per hamper" },
+  { ...sampleBase, id: "sample-goods-honey", title: "Pure Baringo Honey, 500 g", kind: "product", description: "Raw, unblended honey from Baringo beekeepers, packed in sealed glass jars for shops, supermarkets and households.", price: 650, commission_type: "fixed", commission_value: 60, partner_name: "Asali Bora Co-op", partner_tier: "national", county: null, imageUrl: honey, stock_quantity: 300, price_unit: "per jar" },
+  { ...sampleBase, id: "sample-goods-jiko", title: "Jua Kali Energy-Saving Jiko", kind: "product", description: "Hand-made metal cooking stove with a ceramic liner that uses up to 40% less charcoal. Ideal for homes and food kiosks.", price: 2200, commission_type: "percentage", commission_value: 8, partner_name: "Kisumu Jua Kali Works", county: "Kisumu", imageUrl: juaKali, stock_quantity: 45, price_unit: "per piece" },
+  { ...sampleBase, id: "sample-service-delivery", title: "Same-Day Boda Parcel Delivery", kind: "service", description: "Reliable same-day delivery of parcels and stock from wholesalers to shops, with SMS confirmation on drop-off.", price: 250, commission_type: "fixed", commission_value: 30, partner_name: "Haraka Riders", county: "Mombasa", imageUrl: delivery, availability: "Mon–Sat, 7am–8pm", service_details: "Within 15 km of Mombasa town · up to 20 kg" },
+  { ...sampleBase, id: "sample-service-tailoring", title: "Uniform & Branded Wear Tailoring", kind: "service", description: "Custom school uniforms, staff shirts and branded aprons made to measure for schools, salons and small businesses.", price: 1200, commission_type: "percentage", commission_value: 12, partner_name: "Mshonaji Studio", partner_tier: "national", county: null, imageUrl: tailorShop, availability: "Orders taken daily · 5–7 day turnaround", service_details: "Price per garment · minimum order 10 pieces" },
 ];
 const SAMPLE_IDS = new Set(SAMPLE_LISTINGS.map((item) => item.id));
 
@@ -54,33 +54,6 @@ export function KaziMarketplace({ referral = "" }: { referral?: string | undefin
   const [availabilityText, setAvailabilityText] = useState("");
   const [chatListing, setChatListing] = useState<Listing | null>(null);
   const chat = useQuery({ queryKey: ["kazi-chat", chatListing?.id], queryFn: () => getKaziChat({ data: { listingId: chatListing!.id } }), enabled: !!chatListing });
-  const viewed = useRef(new Set<string>());
-  const observer = useRef<IntersectionObserver | null>(null);
-
-  useEffect(() => {
-    const term = search.trim();
-    if (term.length < 2) return;
-    const timer = window.setTimeout(() => window.__lovableEvents?.track?.("project.kazi_search", { category, term_length: term.length }), 1200);
-    return () => window.clearTimeout(timer);
-  }, [search, category]);
-
-  function trackFilter(filter: string) {
-    window.__lovableEvents?.track?.("project.kazi_filter_applied", { filter, category });
-  }
-
-  useEffect(() => {
-    observer.current = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const id = (entry.target as HTMLElement).dataset["listingId"];
-        if (!entry.isIntersecting || !id || viewed.current.has(id)) continue;
-        viewed.current.add(id);
-        window.__lovableEvents?.track?.("project.kazi_listing_viewed", { listing_kind: (entry.target as HTMLElement).dataset["kind"] ?? "unknown", is_sample: id.startsWith("sample-") });
-      }
-    }, { threshold: 0.5 });
-    document.querySelectorAll<HTMLElement>("[data-listing-id]").forEach((el) => observer.current?.observe(el));
-    return () => observer.current?.disconnect();
-  });
-
   useEffect(() => {
     if (!referral || tracked.current === referral) return;
     tracked.current = referral;
@@ -96,7 +69,6 @@ export function KaziMarketplace({ referral = "" }: { referral?: string | undefin
       const result = await join({ data: { listingId: listing.id } });
       if (!result.ok) { setMessage(result.message); return; }
       setJoined((current) => ({ ...current, [listing.id]: result.referralCode }));
-      window.__lovableEvents?.track?.("project.kazi_opportunity_joined", { listing_kind: listing.kind });
       toast.success("Opportunity joined. Your unique referral link is ready.");
       await queryClient.invalidateQueries({ queryKey: ["my-kazi-dashboard"] });
     } catch { setMessage("We could not join this opportunity. Please try again."); }
@@ -110,7 +82,6 @@ export function KaziMarketplace({ referral = "" }: { referral?: string | undefin
       const result = await getContact({ data: { listingId: listing.id } });
       if (!result.ok) { setMessage(result.message); return; }
       setContact({ listing, details: result.contact });
-      window.__lovableEvents?.track?.("project.kazi_partner_contact_viewed", { listing_kind: listing.kind });
     } catch { setMessage("Partner contacts could not be loaded. Please try again."); }
     finally { setBusy(""); }
   }
@@ -178,13 +149,13 @@ export function KaziMarketplace({ referral = "" }: { referral?: string | undefin
       {data.error ? <p role="alert" className="mt-5 text-destructive">{data.error}</p> : null}
 
       <div role="tablist" aria-label="Marketplace categories" className="mt-7 grid grid-cols-2 gap-2 rounded-2xl bg-secondary p-1.5 sm:inline-grid sm:w-96">
-        {KAZI_CATEGORIES.map((item) => <button key={item.kind} role="tab" type="button" aria-selected={category === item.kind} onClick={() => { setCategory(item.kind); trackFilter("category"); }} className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold tracking-wide transition ${category === item.kind ? "bg-primary text-primary-foreground shadow" : "text-primary hover:bg-card"}`}>{item.kind === "product" ? <ShoppingBag className="h-4 w-4" /> : <Wrench className="h-4 w-4" />}{item.label}</button>)}
+        {KAZI_CATEGORIES.map((item) => <button key={item.kind} role="tab" type="button" aria-selected={category === item.kind} onClick={() => setCategory(item.kind)} className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold tracking-wide transition ${category === item.kind ? "bg-primary text-primary-foreground shadow" : "text-primary hover:bg-card"}`}>{item.kind === "product" ? <ShoppingBag className="h-4 w-4" /> : <Wrench className="h-4 w-4" />}{item.label}</button>)}
       </div>
       <div className="mt-4 grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm font-semibold sm:col-span-2 lg:col-span-4">Search<input type="search" className="mt-1 h-11 w-full rounded-xl border bg-background px-3" placeholder="Search by name, description, partner or county" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <label className="text-sm font-semibold">Maximum price (KSh)<input type="number" min="0" inputMode="numeric" className="mt-1 h-11 w-full rounded-xl border bg-background px-3" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} onBlur={() => { if (maxPrice) trackFilter("max_price"); }} /></label>
-        <label className="text-sm font-semibold">County<select className="mt-1 h-11 w-full rounded-xl border bg-background px-3" value={location} onChange={(event) => { setLocation(event.target.value); if (event.target.value) trackFilter("location"); }}><option value="">All Kenya (47 counties)</option>{locations.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        {category === "product" ? <label className="flex items-center gap-2 self-end pb-3 text-sm font-semibold"><input type="checkbox" className="h-5 w-5" checked={inStockOnly} onChange={(event) => { setInStockOnly(event.target.checked); if (event.target.checked) trackFilter("in_stock"); }} /> In stock only</label> : <label className="text-sm font-semibold">Service availability<input className="mt-1 h-11 w-full rounded-xl border bg-background px-3" placeholder="e.g. Sat, daily, evening" value={availabilityText} onChange={(event) => setAvailabilityText(event.target.value)} onBlur={() => { if (availabilityText.trim()) trackFilter("availability"); }} /></label>}
+        <label className="text-sm font-semibold">Maximum price (KSh)<input type="number" min="0" inputMode="numeric" className="mt-1 h-11 w-full rounded-xl border bg-background px-3" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
+        <label className="text-sm font-semibold">County<select className="mt-1 h-11 w-full rounded-xl border bg-background px-3" value={location} onChange={(event) => setLocation(event.target.value)}><option value="">All Kenya (47 counties)</option>{locations.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+        {category === "product" ? <label className="flex items-center gap-2 self-end pb-3 text-sm font-semibold"><input type="checkbox" className="h-5 w-5" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> In stock only</label> : <label className="text-sm font-semibold">Service availability<input className="mt-1 h-11 w-full rounded-xl border bg-background px-3" placeholder="e.g. Sat, daily, evening" value={availabilityText} onChange={(event) => setAvailabilityText(event.target.value)} /></label>}
         <Button type="button" variant="outline" className="self-end" onClick={() => { setSearch(""); setMaxPrice(""); setLocation(""); setInStockOnly(false); setAvailabilityText(""); }}>Clear filters</Button>
       </div>
       {adverts.length === 0 ? <p className="mt-6 rounded-2xl bg-secondary p-4 text-sm text-primary">No listings match these filters. Try clearing some filters.</p> : null}
@@ -192,7 +163,7 @@ export function KaziMarketplace({ referral = "" }: { referral?: string | undefin
         {adverts.map((listing) => {
           const isSample = SAMPLE_IDS.has(listing.id);
           const existingCode = joined[listing.id] ?? opportunities.find((item) => item.listing_id === listing.id)?.referral_code;
-          return <article id={`kazi-${listing.id}`} key={listing.id} data-listing-id={listing.id} data-kind={listing.kind} className={`group flex flex-col overflow-hidden rounded-3xl border bg-card shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${referredListing === listing.id ? "ring-2 ring-accent" : ""}`}>
+          return <article id={`kazi-${listing.id}`} key={listing.id} className={`group flex flex-col overflow-hidden rounded-3xl border bg-card shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${referredListing === listing.id ? "ring-2 ring-accent" : ""}`}>
             <div className="relative aspect-[4/3] overflow-hidden bg-secondary">
               {listing.imageUrl ? <img src={listing.imageUrl} alt={listing.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" /> : <div className="grid h-full place-items-center text-primary"><ShoppingBag className="h-14 w-14" /></div>}
               <span className="absolute left-3 top-3 rounded-full bg-background/95 px-3 py-1 text-xs font-extrabold tracking-wide text-primary">{listing.kind === "product" ? "GOODS" : "SERVICES"}</span>

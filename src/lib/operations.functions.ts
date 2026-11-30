@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { ownsDocument } from "@/lib/account-rules";
 import { EVENTS, getMembershipTier } from "@/lib/site-data";
 import {
   contactStatusSchema,
@@ -97,7 +98,22 @@ export const updateMembershipReview = createServerFn({ method: "POST" })
     const parsed = membershipReviewSchema.safeParse(data);
     if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Check the review details." };
     if (!(await hasOperationsAdminRole(context.supabase, context.userId))) return { ok: false as const, error: "Administrator access is required." };
-    const { data: application, error } = await context.supabase.from("membership_applications").update({
+    const client = context.supabase;
+    if (parsed.data.status === "verified") {
+      const { data: existing, error: readError } = await client.from("membership_applications")
+        .select("user_id,id_front_path,id_back_path,certificate_path").eq("id", parsed.data.id).single();
+      if (readError || !existing) return { ok: false as const, error: "The membership application could not be found." };
+      const documentOwner = existing.user_id;
+      const paths = [existing.id_front_path, existing.id_back_path, existing.certificate_path].filter((path): path is string => !!path);
+      for (const path of paths) {
+        if (!documentOwner || !ownsDocument(documentOwner, path)) {
+          return { ok: false as const, error: "A historical KYC document must be recovered before this application can be verified." };
+        }
+        const { data: exists, error } = await client.storage.from("kyc-docs").exists(path);
+        if (error || !exists) return { ok: false as const, error: "A historical KYC document is unavailable. Recover it before verifying this application." };
+      }
+    }
+    const { data: application, error } = await client.from("membership_applications").update({
       status: parsed.data.status,
       review_notes: parsed.data.adminNotes || null,
       reviewed_by: context.userId,

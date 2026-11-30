@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
-import { lovable } from "@/integrations/lovable/index";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { GOOGLE_RETURN_KEY, safeGoogleReturn } from "@/lib/google-auth-return";
@@ -108,14 +107,13 @@ function GoogleIdentityButton({ clientId, destination, disabled }: GoogleSignInP
 
 export function GoogleSignInButton(props: GoogleSignInProps) {
   const clientId = import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim();
-  if (import.meta.env["VITE_BNAK_STANDALONE"] === "true" && clientId) {
+  if (clientId) {
     return <GoogleIdentityButton {...props} clientId={clientId} />;
   }
   return <GoogleRedirectButton {...props} />;
 }
 
 function GoogleRedirectButton({ destination, disabled = false }: GoogleSignInProps) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function signIn() {
@@ -125,23 +123,11 @@ function GoogleRedirectButton({ destination, disabled = false }: GoogleSignInPro
     try {
       sessionStorage.setItem(GOOGLE_RETURN_KEY, target);
       const callback = `${window.location.origin}/auth/callback`;
-      if (import.meta.env["VITE_BNAK_STANDALONE"] === "true") {
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider: "google",
-          options: { redirectTo: callback },
-        });
-        if (error) throw error;
-        return;
-      }
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: callback,
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: callback },
       });
-      if (result.error) throw result.error;
-      if (result.redirected) return;
-      const { data, error: accountError } = await supabase.auth.getUser();
-      if (accountError || !data.user) throw new Error("Google sign-in could not be confirmed. Please try again.");
-      sessionStorage.removeItem(GOOGLE_RETURN_KEY);
-      await router.navigate({ href: target });
+      if (error) throw error;
     } catch (caught) {
       sessionStorage.removeItem(GOOGLE_RETURN_KEY);
       setError(caught instanceof Error ? caught.message : "Google sign-in could not be completed. Please try again.");

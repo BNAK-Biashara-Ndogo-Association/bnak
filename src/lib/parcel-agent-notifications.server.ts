@@ -5,7 +5,6 @@ import type { Tables } from "@/integrations/supabase/types";
 import { agentServiceLabel, cashServicesActive, whatsappDigits } from "@/lib/parcel-agent-rules";
 import { reconcileWhatsappMessage } from "@/lib/whatsapp-webhook.server";
 
-const GATEWAY_URL = "https://connector-gateway.lovable.dev/whatsapp";
 const sendResponseSchema = z.object({ messages: z.array(z.object({ id: z.string().min(1) })).min(1) });
 
 type Application = Tables<"parcel_agent_applications">;
@@ -34,17 +33,19 @@ export async function sendParcelAgentApproval(application: Application) {
     return { ok: false as const, error: message };
   }
 
-  const lovableKey = process.env["LOVABLE_API_KEY"];
-  const whatsappKey = process.env["WHATSAPP_API_KEY"];
-  if (!lovableKey || !whatsappKey) return fail(`WhatsApp Business is not connected. Connect it and approve ${templateName}, then retry.`);
+  const accessToken = process.env["WHATSAPP_ACCESS_TOKEN"];
+  const phoneNumberId = process.env["WHATSAPP_PHONE_NUMBER_ID"];
+  const graphVersion = process.env["WHATSAPP_GRAPH_API_VERSION"];
+  if (!accessToken || !phoneNumberId || !/^\d+$/.test(phoneNumberId) || !graphVersion || !/^v\d+\.\d+$/.test(graphVersion)) {
+    return fail(`WhatsApp Business is not connected. Connect it and approve ${templateName}, then retry.`);
+  }
 
   let response: Response;
   try {
-    response = await fetch(`${GATEWAY_URL}/messages`, {
+    response = await fetch(`https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${lovableKey}`,
-        "X-Connection-Api-Key": whatsappKey,
+        Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -72,8 +73,8 @@ export async function sendParcelAgentApproval(application: Application) {
 
   const responseBody = await response.text();
   if (!response.ok) {
-    console.error(`WhatsApp approval send failed [${response.status}]: ${responseBody}`);
-    return fail(`Provider request failed [${response.status}]: ${responseBody}`);
+    console.error("WhatsApp approval send failed", response.status);
+    return fail(`WhatsApp provider request failed [${response.status}].`);
   }
 
   let providerMessageId: string;

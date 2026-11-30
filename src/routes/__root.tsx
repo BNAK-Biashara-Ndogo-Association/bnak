@@ -14,7 +14,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ChatWithUs, MobileTabBar, PageBackBar, SiteFooter, SiteHeader } from "@/components/site-layout";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountProvider } from "@/components/account-context";
@@ -50,7 +49,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const errorMessage = error instanceof Error ? error.message : String(error);
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
     recoverCaughtModuleLoad(error);
   }, [error]);
 
@@ -100,12 +98,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Biashara Ndogo Association of Kenya (BNAK)" },
       { name: "description", content: "Empowering Kenyan MSMEs" },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Biashara Ndogo Association of Kenya" },
       { property: "og:title", content: "Biashara Ndogo Association of Kenya (BNAK)" },
       { property: "og:description", content: "Empowering Kenyan MSMEs" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
       { name: "theme-color", content: "#1D5FAA" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
@@ -120,7 +117,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32x32.png" },
       { rel: "icon", type: "image/png", sizes: "16x16", href: "/favicon-16x16.png" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
+      { rel: "apple-touch-icon", href: "/bnak-apple-touch-icon.png", sizes: "180x180" },
       { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),

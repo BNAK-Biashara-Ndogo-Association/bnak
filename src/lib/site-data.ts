@@ -1,8 +1,8 @@
 // Browser-safe site content. No server imports here: route modules are evaluated during SSR.
 
-import farmersHarvest from "@/assets/kenyan-farmers-harvest.jpg.asset.json";
-import juaKali from "@/assets/jua-kali-artisan.jpg.asset.json";
-import tailorShop from "@/assets/kenyan-tailor-shop.jpg.asset.json";
+import farmersHarvest from "@/assets/kenyan-farmers-harvest.jpg";
+import juaKali from "@/assets/jua-kali-artisan.jpg";
+import tailorShop from "@/assets/kenyan-tailor-shop.jpg";
 
 export const SITE = {
   name: "Biashara Ndogo Association of Kenya",
@@ -159,9 +159,9 @@ export const AGE_GROUPS = ["18–24", "25–35", "36–45", "46–60", "60+"] as
 
 export const SLIDES = [
   { image: "/hero-market.jpg", kicker: "The apex association for small businesses in Kenya", title: "From Grassroots to National Voice.", body: "Biashara Ndogo Association of Kenya (BNAK) unites, represents and champions small businesses across Kenya, connecting grassroots enterprises to a stronger national voice.", cta: { to: "/join", label: "JOIN BNAK" } },
-  { image: farmersHarvest.url, position: "90% center", alt: "Two Kenyan farmers harvesting fresh leafy crops", kicker: "Farmers & Agribusiness", title: "From harvest to thriving agribusiness.", body: "Practical support for Kenyan farmers to improve production, add value and reach reliable buyers.", cta: { to: "/services", label: "Explore agribusiness support" } },
-  { image: juaKali.url, position: "85% center", alt: "Kenyan Jua Kali artisan welding metal boxes in an open-air workshop", kicker: "Jua Kali & Manufacturing", title: "Made in Kenya, built to grow.", body: "Training, tools finance and new markets for artisans, welders and small manufacturers.", cta: { to: "/join", label: "Join as an artisan" } },
-  { image: tailorShop.url, position: "75% center", alt: "Kenyan woman tailor sewing kitenge fabric in her shop", kicker: "Fashion & Tailoring", title: "Stitching small shops into strong brands.", body: "Skills, credit and customers for tailors, designers and textile traders.", cta: { to: "/services", label: "See business support" } },
+  { image: farmersHarvest, position: "90% center", alt: "Two Kenyan farmers harvesting fresh leafy crops", kicker: "Farmers & Agribusiness", title: "From harvest to thriving agribusiness.", body: "Practical support for Kenyan farmers to improve production, add value and reach reliable buyers.", cta: { to: "/services", label: "Explore agribusiness support" } },
+  { image: juaKali, position: "85% center", alt: "Kenyan Jua Kali artisan welding metal boxes in an open-air workshop", kicker: "Jua Kali & Manufacturing", title: "Made in Kenya, built to grow.", body: "Training, tools finance and new markets for artisans, welders and small manufacturers.", cta: { to: "/join", label: "Join as an artisan" } },
+  { image: tailorShop, position: "75% center", alt: "Kenyan woman tailor sewing kitenge fabric in her shop", kicker: "Fashion & Tailoring", title: "Stitching small shops into strong brands.", body: "Skills, credit and customers for tailors, designers and textile traders.", cta: { to: "/services", label: "See business support" } },
   { image: "/finance.jpg", kicker: "Mikopo", title: "Apply for a business loan online", body: "Tell us what you need. We match you with partner SACCOs and banks in days.", cta: { to: "/loans", label: "Apply for a loan" } },
   { image: "/training.jpg", kicker: "Wakala", title: "Become a cash in / cash out agent", body: "Earn commission on every deposit and withdrawal from your own shop.", cta: { to: "/agents", label: "Become an agent" } },
   { image: "/trade-fair.jpg", kicker: "Ushirikiano", title: "Partner with Kenya's MSMEs", body: "Corporate, finance, telecom, agriculture and county partnerships open now.", cta: { to: "/partners", label: "See partnerships" } },

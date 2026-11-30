@@ -22,7 +22,6 @@ export function KaziChatThread({ listingId, memberId, messages, userId, onSent }
     try {
       const result = await send({ data: { listingId, memberId, body } });
       if (!result.ok) { setError(result.message); return; }
-      window.__lovableEvents?.track?.("project.kazi_chat_message_sent", { role: memberId ? "partner" : "member" });
       setBody(""); await onSent();
     } catch { setError("Your message could not be sent. Please try again."); }
     finally { setBusy(false); }

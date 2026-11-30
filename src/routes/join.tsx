@@ -205,7 +205,6 @@ function Join() {
   const [paymentNotice, setPaymentNotice] = useState("");
   const [applicationId, setApplicationId] = useState("");
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "restored" | "offline">("saved");
-  const registrationStarted = useRef(false);
   const [savedKenya, setSavedKenya] = useState<KenyaDraft | null>(null);
   const [draftChoicePending, setDraftChoicePending] = useState(false);
   const [savedEac, setSavedEac] = useState<EacDraft | null>(null);
@@ -233,7 +232,6 @@ function Join() {
       email: assisted ? "" : user?.email ?? "",
     };
     setDone(null); setErrors({}); setPaymentSession(null); setPaymentNotice("");
-    registrationStarted.current = false;
 
     async function restore() {
       const local = user ? loadDraft("kenya", draftOwner) : null;
@@ -274,7 +272,6 @@ function Join() {
         setApplicationId(validDraft.applicationId ?? crypto.randomUUID());
         setChoosing(false);
         setSaveStatus("restored");
-        registrationStarted.current = true;
       } else {
         setV(accountValues);
         setStep(0);
@@ -407,13 +404,6 @@ function Join() {
       toast.error("Please complete the highlighted fields");
       return;
     }
-    if (step === 0 && !assisted && !registrationStarted.current) {
-      const selectedTier = getMembershipTier(v.membershipType);
-      if (selectedTier) {
-        window.__lovableEvents?.track?.("project.membership_registration_started", { package_id: selectedTier.id, fee_kes: selectedTier.amount });
-        registrationStarted.current = true;
-      }
-    }
     setErrors({});
     const nextValues = assisted && step === 1 ? { ...v, assistedPackagePending: true } : v;
     setV(nextValues);
@@ -427,14 +417,6 @@ function Join() {
     if (!registration.ok) {
       setErrors(registration.errors);
       return;
-    }
-    const selectedTier = getMembershipTier(v.membershipType);
-    if (selectedTier) {
-      window.__lovableEvents?.track?.("project.membership_package_selected", { package_id: selectedTier.id, fee_kes: selectedTier.amount });
-      if (!registrationStarted.current) {
-        window.__lovableEvents?.track?.("project.membership_registration_started", { package_id: selectedTier.id, fee_kes: selectedTier.amount });
-        registrationStarted.current = true;
-      }
     }
     const nextValues = { ...v, assistedPackagePending: false };
     setV(nextValues);
@@ -488,10 +470,6 @@ function Join() {
         if (res.membershipType && res.membershipType !== v.membershipType) setV((current) => ({ ...current, membershipType: res.membershipType ?? current.membershipType }));
         if (res.id !== "ignored") setApplicationId(res.id);
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
-        const selectedTier = getMembershipTier(res.membershipType ?? v.membershipType);
-        if (res.id !== "ignored" && selectedTier) {
-          window.__lovableEvents?.track?.("project.membership_signup_completed", { package_id: selectedTier.id, fee_kes: selectedTier.amount });
-        }
       } else {
         setErrors(res.errors);
         if (assisted && res.errors["email"]) {
@@ -509,7 +487,6 @@ function Join() {
   function choosePackage(id: string) {
     const selectedTier = getMembershipTier(id);
     if (!selectedTier) return;
-    window.__lovableEvents?.track?.("project.membership_package_selected", { package_id: selectedTier.id, fee_kes: selectedTier.amount });
     if (!user) { void navigate({ to: "/auth", search: who === "other" ? { assist: "1", tier: id } : { who: "self", tier: id } }); return; }
     set("membershipType", id);
     setDraftChoicePending(false);
