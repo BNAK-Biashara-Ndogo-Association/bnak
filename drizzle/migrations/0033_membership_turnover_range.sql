@@ -1,0 +1,2 @@
+ALTER TABLE public.membership_applications ADD COLUMN IF NOT EXISTS turnover_range text;
+ALTER TABLE public.membership_applications ADD CONSTRAINT membership_turnover_range_check CHECK (turnover_range IS NULL OR turnover_range IN ('Below KSh 50,000','KSh 50,000–100,000','KSh 100,001–250,000','KSh 250,001–500,000','KSh 500,001–1,000,000','Above KSh 1,000,000'));

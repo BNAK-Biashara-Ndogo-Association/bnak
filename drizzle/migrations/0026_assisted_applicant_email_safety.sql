@@ -1,0 +1,4 @@
+CREATE OR REPLACE FUNCTION public.assisted_applicant_email_available(p_email text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$ SELECT NOT EXISTS (SELECT 1 FROM auth.users WHERE lower(email) = lower(trim(p_email))); $$;
+REVOKE ALL ON FUNCTION public.assisted_applicant_email_available(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.assisted_applicant_email_available(text) TO service_role;
+CREATE UNIQUE INDEX IF NOT EXISTS assisted_pending_email_unique ON public.membership_applications (lower(email)) WHERE registered_by IS NOT NULL AND user_id IS NULL;

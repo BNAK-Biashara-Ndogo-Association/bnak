@@ -1,0 +1,1 @@
+ALTER TABLE public.membership_applications DROP CONSTRAINT IF EXISTS membership_applications_membership_check;

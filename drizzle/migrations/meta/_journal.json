@@ -1,0 +1,356 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795039664945,
+      "tag": "0000_create_bnak_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795205853581,
+      "tag": "0001_kyc_loans_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795212593774,
+      "tag": "0002_kyc_three_step",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795213707853,
+      "tag": "0003_add_country",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795215136171,
+      "tag": "0004_fix_package_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795216981305,
+      "tag": "0005_separate_member_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795248685207,
+      "tag": "0006_event_specific_registration",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795260651603,
+      "tag": "0007_membership_categories_and_bnak_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795260802125,
+      "tag": "0008_retain_full_membership_sequence",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795263479301,
+      "tag": "0009_create_parcel_agent_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795264311564,
+      "tag": "0010_combined_agent_services",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795337070814,
+      "tag": "0011_add_buy_bnak_public_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795337378213,
+      "tag": "0012_allow_current_membership_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795416227925,
+      "tag": "0013_secure_sectioned_loan_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795456654884,
+      "tag": "0014_restrict_event_fee_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795457857360,
+      "tag": "0015_build_internal_operations_backend",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795550420594,
+      "tag": "0016_add_daraja_mpesa_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795599073953,
+      "tag": "0017_eac_kyc_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795599714929,
+      "tag": "0018_eac_kenya_constituency_ward",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795611335732,
+      "tag": "0019_biashara_monday",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795611815895,
+      "tag": "0020_event_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795631929762,
+      "tag": "0021_eac_sex_age_bracket",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795632892086,
+      "tag": "0022_annual_membership_renewal",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795634607445,
+      "tag": "0023_membership_upgrades_coordinator",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795636150601,
+      "tag": "0024_kyc_resume_and_paid_member_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795643796640,
+      "tag": "0025_assisted_registration_by_helper",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795644815421,
+      "tag": "0026_assisted_applicant_email_safety",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795701227485,
+      "tag": "0027_membership_identity_number_instead_of_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795763347166,
+      "tag": "0028_startup_growth_membership_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795785502635,
+      "tag": "0029_no_certificate_upload_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795787338905,
+      "tag": "0030_farming_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795788290624,
+      "tag": "0031_partner_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795794275225,
+      "tag": "0032_coordinator_join_package",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795799956787,
+      "tag": "0033_membership_turnover_range",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795801485389,
+      "tag": "0034_eac_turnover_range",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795801935768,
+      "tag": "0035_optional_membership_business_registration",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795805027209,
+      "tag": "0036_partner_commission_programme",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795807054744,
+      "tag": "0037_bnak_kazi_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795807075863,
+      "tag": "0038_index_kazi_referral_listing",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795807275877,
+      "tag": "0039_allow_admin_kazi_review_after_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795807482894,
+      "tag": "0040_enforce_five_kazi_listings_per_partner_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795807573333,
+      "tag": "0041_harden_kazi_triggers_and_payment_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1795807583948,
+      "tag": "0042_consolidate_mpesa_read_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795808839680,
+      "tag": "0043_kazi_goods_services_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795809615041,
+      "tag": "0044_kazi_hide_public_commissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1795811781255,
+      "tag": "0045_kazi_listing_terms_chat_history_event_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1795813459270,
+      "tag": "0046_dynamic_public_partner_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795813592986,
+      "tag": "0047_partner_directory_optional_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795813767050,
+      "tag": "0048_remove_duplicate_partner_review_function",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795878374140,
+      "tag": "0049_unified_referral_commissions",
+      "breakpoints": true
+    }
+  ]
+}

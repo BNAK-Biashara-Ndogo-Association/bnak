@@ -1,0 +1,1 @@
+ALTER TABLE public.eac_kyc_applications ADD COLUMN IF NOT EXISTS gender text, ADD COLUMN IF NOT EXISTS age_group text;

@@ -1,37 +1,48 @@
-# BNAK public site — Hugo + Tailwind CSS v4
+# Welcome to your Lovable project
 
-The public-facing BNAK site is rendered with Hugo templates and content. The Replit React application remains reference-only; no React or Vite runtime is used by this site.
+This project was built with [Lovable](https://lovable.dev).
 
-## Requirements and commands
+## Build with Lovable
 
-Use Hugo **Extended v0.124 or newer** and Node.js. In this directory:
+Open your project in the [Lovable editor](https://lovable.dev) and keep building.
 
-```powershell
-npm install
-npm run start
+- **Ship faster**: describe what you want to build and Lovable handles the code.
+- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
+- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+
+## Development
+
+Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+
+```sh
+git clone <this-repository-url>
+cd <repository-name>
+npm i
+npm run dev
 ```
 
-For a production build:
+## Built with
 
-```powershell
-npm run build
-```
+- TanStack Start
+- TypeScript
+- React
+- Tailwind CSS
 
-The Tailwind CLI processes `assets/css/main.css` into a generated stylesheet before Hugo starts; the development command watches for CSS changes. Production builds minify and fingerprint the stylesheet. `npm install` installs only `tailwindcss` and `@tailwindcss/cli`.
+## Deploy BNAK on a Node.js host
 
-## Editing
+1. **Prepare the backend.** Connect the app to an existing BNAK Supabase backend or provision a separate Supabase project with the full BNAK schema and data. A new project needs the database functions, triggers, grants, row-level security policies, auth users and identities, and storage buckets and objects. Preserve account IDs and private document paths during migration. Verify the restored backend in staging before switching traffic.
+2. **Configure auth.** Set the Supabase Site URL to the public HTTPS origin. Add the site's `/auth/callback`, `/auth`, and `/reset-password` URLs to the Supabase redirect allowlist. Enable Google in Supabase Auth, register the Supabase OAuth callback shown there in Google Cloud, and configure production email delivery. [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+3. **Set environment variables.** Use [.env.example](.env.example) for the variable names. Supply the two `VITE_SUPABASE_*` values during the build. Supply the matching `SUPABASE_*` values and the Daraja configuration through the host's runtime environment. Keep the service-role key and Daraja credentials in the host's secret store. Use `MPESA_ENVIRONMENT=production` with production credentials for live payments.
+4. **Build and start** on Node.js 22.12 or later in the Node.js 22 series.
 
-- `content/_index.md`: homepage section copy and hero images.
-- `content/*.md`: public informational page titles and descriptions.
-- `data/*.yaml`: navigation, contacts, membership categories, sectors, projects, quote attribution, and repeated lists.
-- `layouts/index.html`: homepage section composition.
-- `layouts/partials/sections/`: independently maintained page sections.
-- `layouts/partials/components/`: repeated cards and headings.
-- `layouts/partials/image.html`: responsive WebP image processing, dimensions, and alt-text validation.
-- `assets/css/main.css`: Tailwind v4 theme tokens and site styling.
-- `assets/js/site.js`: mobile navigation, scroll header, hero rotation, marquee accessibility via CSS, and touch-friendly ribbon scrolling.
-- `config.toml`: existing `baseURL`, site metadata, CTA, Tailwind build stats, and template cache busting.
+   ```sh
+   npm ci
+   npm test
+   npm run build:standalone
+   npm start
+   ```
 
-The homepage includes the hero and stats, brand marquee, business sectors, informational pathways, membership categories, investment information, Kenyan voices, verified project descriptions and farming imagery, partner information, contact details, and invitation. About, Programs, and Membership are static informational pages. Payments, registration/KYC, account areas, forms, APIs, and admin tools are not part of the published layouts.
+   If the build and runtime run on separate machines, deploy the entire `.output/` directory and run `node .output/server/index.mjs` from its parent. Configure the host to route HTTPS traffic to the Node process on its assigned `PORT` (default 3000), including requests under `/api/`.
+5. **Verify before cutover.** Test Google and email sign-in, password reset, account-scoped draft and document access, and M-Pesa receipt finalization. Keep `https://biasharandogo.com/api/public/mpesa/callback` routed to the deployment handling payments. The application currently uses that fixed callback address.
 
-The Replit export in `../new/` is read-only reference material.
+The standalone build uses Supabase for Google sign-in. The loan-readiness AI and automated parcel-agent WhatsApp notifications still require separate Lovable gateway credentials. Both features report missing configuration when those credentials are absent. The public WhatsApp contact link works independently.

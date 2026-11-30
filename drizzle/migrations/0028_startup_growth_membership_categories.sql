@@ -1,0 +1,4 @@
+ALTER TABLE public.membership_applications DROP CONSTRAINT membership_applications_membership_type_check;
+ALTER TABLE public.membership_applications ADD CONSTRAINT membership_applications_membership_type_check CHECK (membership_type = ANY (ARRAY['micro','farmers','sme','startup','growth','enterprise','coordinator','individual','business','sacco','partner','basic','premium']));
+CREATE OR REPLACE FUNCTION public.membership_rank(_type text) RETURNS integer LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
+SELECT CASE _type WHEN 'micro' THEN 1 WHEN 'coordinator' THEN 1 WHEN 'farmers' THEN 2 WHEN 'sme' THEN 3 WHEN 'startup' THEN 4 WHEN 'growth' THEN 4 WHEN 'enterprise' THEN 5 ELSE 0 END $$;

@@ -1,0 +1,1 @@
+DROP FUNCTION public.review_partner_directory(uuid,text,timestamptz,text);

@@ -1,0 +1,31 @@
+{
+  "name": "Biashara Ndogo Association of Kenya (BNAK)",
+  "short_name": "BNAK",
+  "description": "Membership, training, finance introductions, markets and opportunities for Kenyan MSMEs.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F8F9FB",
+  "theme_color": "#1D5FAA",
+  "categories": [
+    "business",
+    "finance",
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "/__l5e/assets-v1/16e76c11-f4b6-459c-82f1-985f61c8b336/bnak-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/__l5e/assets-v1/5cb18209-9604-4d90-a678-b6c737cb1210/bnak-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

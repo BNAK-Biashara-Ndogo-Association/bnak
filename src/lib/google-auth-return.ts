@@ -1,0 +1,33 @@
+import { EAC_COUNTRIES, EAC_PACKAGES } from "@/lib/eac-rules";
+import { parseRegistrationMode, type RegistrationMode } from "@/lib/registration-mode";
+import { getMembershipTier } from "@/lib/site-data";
+
+export const GOOGLE_RETURN_KEY = "bnak-google-return";
+
+export function googleRegistrationTarget(input: { tier?: string | undefined; eac?: string | undefined; eacCountry?: string | undefined; partner?: string | undefined; kazi?: string | undefined; who?: RegistrationMode | undefined }) {
+  if (input.kazi === "1") return "/kazi";
+  if (input.partner === "county" || input.partner === "national") return `/partners?tier=${input.partner}#register`;
+  const eacPackage = EAC_PACKAGES.find((item) => item.id === input.eac);
+  if (eacPackage) {
+    const params = new URLSearchParams({ package: eacPackage.id });
+    if (input.eacCountry && (EAC_COUNTRIES as readonly string[]).includes(input.eacCountry)) params.set("country", input.eacCountry);
+    return `/member/eac?${params}`;
+  }
+  const tier = input.tier ? getMembershipTier(input.tier) : undefined;
+  const params = new URLSearchParams();
+  if (tier) params.set("tier", tier.id);
+  if (tier || input.who === "other") params.set("who", input.who ?? "self");
+  return params.size ? `/join?${params}` : "/join";
+}
+
+/** Only known registration paths may be restored; never permit external redirects. */
+export function safeGoogleReturn(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/join";
+  const url = new URL(value, "https://bnak.invalid");
+  if (url.origin !== "https://bnak.invalid") return "/join";
+  if (url.pathname === "/kazi") return "/kazi";
+  if (url.pathname === "/join") return googleRegistrationTarget({ tier: url.searchParams.get("tier") ?? undefined, who: parseRegistrationMode(url.searchParams.get("who")) });
+  if (url.pathname === "/partners") return googleRegistrationTarget({ partner: url.searchParams.get("tier") ?? undefined });
+  if (url.pathname === "/member/eac") return googleRegistrationTarget({ eac: url.searchParams.get("package") ?? undefined, eacCountry: url.searchParams.get("country") ?? undefined });
+  return "/join";
+}

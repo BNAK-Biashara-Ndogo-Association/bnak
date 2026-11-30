@@ -1,0 +1,1 @@
+CREATE INDEX kazi_referral_visits_listing_idx ON public.kazi_referral_visits(listing_id, created_at DESC);

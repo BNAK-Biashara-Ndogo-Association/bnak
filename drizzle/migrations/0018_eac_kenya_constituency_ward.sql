@@ -1,0 +1,1 @@
+ALTER TABLE public.eac_kyc_applications ADD COLUMN kenya_constituency text, ADD COLUMN kenya_ward text;

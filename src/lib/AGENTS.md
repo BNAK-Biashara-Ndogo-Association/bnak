@@ -1,0 +1,4 @@
+- Free and paid event inserts share eventRegistrationProfile so their fields stay aligned.
+- Install bounded module-load recovery in the document shell before the client entry, with at most one automatic reload per minute per browser tab; transient preview or stale-chunk failures can occur before React error boundaries mount.
+- Offline app-shell caching uses vite-plugin-pwa generateSW registered only from src/lib/pwa-register.ts, guarded against dev/preview/iframes; replaces the earlier manifest-only rule because offline was explicitly requested.
+- Membership expiry lives on membership_applications.membership_expires_at, set only by finalize_mpesa_payment; status logic is mirrored in src/lib/membership-status.ts and SQL membership_status_for, so change both together.

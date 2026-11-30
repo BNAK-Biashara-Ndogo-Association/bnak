@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://biasharandogoassociatonofkenya.com/sitemap.xml

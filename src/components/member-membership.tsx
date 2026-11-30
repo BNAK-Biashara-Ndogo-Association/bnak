@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { BellRing, ClipboardList, Loader2, Lock, Pencil } from "lucide-react";
+import { toast } from "sonner";
+
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { Button } from "@/components/ui/button";
+import { MembershipCard } from "@/components/membership-card";
+import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
+import { startMembershipAddOnPayment, startMembershipMpesaPayment } from "@/lib/mpesa.functions";
+import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
+import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
+import { BUSINESS_TYPES, COUNTIES, getMembershipTier } from "@/lib/site-data";
+import { createMembershipCertificate, downloadCertificate } from "@/lib/membership-certificate";
+import { daysUntilExpiry, MEMBERSHIP_STATUS_LABEL, membershipBenefitsUnlocked, membershipCanPay, membershipStatus, type MembershipStatus } from "@/lib/membership-status";
+
+type Row = Pick<Tables<"membership_applications">, "id" | "membership_type" | "status" | "payment_status" | "created_at" | "membership_expires_at" | "full_name" | "id_number" | "business_name" | "business_type" | "county" | "constituency" | "ward" | "estate" | "phone" | "email" | "is_coordinator" | "coordinator_expires_at" | "turnover_range">;
+type Profile = { full_name: string; phone: string; bnak_member_number: string | null };
+
+const inputClass = "mt-1.5 w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const fmt = (d: string) => new Intl.DateTimeFormat("en-KE", { dateStyle: "medium" }).format(new Date(d));
+const tone: Record<MembershipStatus, string> = {
+  ACTIVE: "bg-brand-green text-primary-foreground", EXPIRING_SOON: "bg-accent text-accent-foreground",
+  EXPIRED: "bg-destructive text-destructive-foreground", PENDING_RENEWAL: "bg-primary text-primary-foreground", PENDING: "bg-secondary text-primary",
+};
+
+export function MemberMembershipPanel({ userId, profile }: { userId: string; profile: Profile | null }) {
+  const navigate = useNavigate();
+  const startPayment = useServerFn(startMembershipMpesaPayment);
+  const startAddOn = useServerFn(startMembershipAddOnPayment);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [phones, setPhones] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [session, setSession] = useState<{ id: string; s: MpesaPaymentSession } | null>(null);
+  const [editing, setEditing] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from("membership_applications")
+      .select("id,membership_type,status,payment_status,created_at,membership_expires_at,full_name,id_number,business_name,business_type,county,constituency,ward,estate,phone,email,is_coordinator,coordinator_expires_at,turnover_range")
+      .eq("user_id", userId).order("created_at", { ascending: false });
+    setRows(data ?? []);
+  }, [userId]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function pay(id: string, phone: string) {
+    if (busy) return;
+    setBusy(id); setNotice(""); setSession(null);
+    try {
+      const result = await startPayment({ data: { applicationId: id, phone } });
+      if (result.ok) setSession({ id, s: result.session }); else setNotice(result.message);
+    } catch { setNotice("The M-Pesa prompt could not be started. No payment has been confirmed."); }
+    finally { setBusy(""); }
+  }
+
+  async function addOn(id: string, phone: string, action: "upgrade" | "coordinator", targetType?: string) {
+    if (busy) return;
+    setBusy(`${id}:${action}:${targetType ?? ""}`); setNotice(""); setSession(null);
+    try {
+      const result = await startAddOn({ data: { applicationId: id, action, phone, ...(targetType ? { targetType } : {}) } });
+      if (result.ok) setSession({ id, s: result.session }); else setNotice(result.message);
+    } catch { setNotice("The M-Pesa prompt could not be started. No payment has been confirmed."); }
+    finally { setBusy(""); }
+  }
+
+  if (!rows.length) return null;
+  const current = rows.find((r) => r.payment_status === "recorded") ?? rows[0]!;
+  const currentStatus = membershipStatus(current, session?.id === current.id);
+  const unlocked = membershipBenefitsUnlocked(current) && current.status === "verified";
+
+  return <>
+    {profile?.bnak_member_number && current.payment_status === "recorded" ? <>
+      <p className="font-semibold">Membership number: {profile.bnak_member_number}</p>
+      <MembershipCard name={current.full_name} number={profile.bnak_member_number} active={unlocked} />
+    </> : null}
+    {currentStatus === "EXPIRING_SOON" || currentStatus === "EXPIRED" ? <div role="status" className="flex gap-3 rounded-xl border-2 border-accent bg-card p-4 text-sm">
+      <BellRing className="mt-0.5 shrink-0 text-accent" />
+      <p>{currentStatus === "EXPIRED"
+        ? <><strong>Your membership has expired — your account is INACTIVE.</strong> Your certificate and BUY BNAK poster are locked. Renew below with M-Pesa to unlock them.</>
+        : <><strong>Renewal reminder:</strong> your membership expires in {daysUntilExpiry(current.membership_expires_at!)} days ({fmt(current.membership_expires_at!)}). Renew now — the new 12 months are added after your current expiry date.</>}</p>
+    </div> : null}
+    <section aria-label="My membership" className="grid gap-3 rounded-xl border bg-card p-4">
+      <h2 className="flex items-center gap-2 font-display text-lg font-bold text-primary"><ClipboardList /> My membership</h2>
+      {rows.map((row) => {
+        const tier = getMembershipTier(row.membership_type);
+        const st = membershipStatus(row, session?.id === row.id);
+        const rowUnlocked = membershipBenefitsUnlocked(row) && row.status === "verified";
+        const renewing = row.payment_status === "recorded";
+        const phone = phones[row.id] ?? profile?.phone ?? row.phone;
+        return <div key={row.id} className="rounded-lg bg-secondary p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2"><strong>{tier?.name ?? row.membership_type}</strong>
+            <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${tone[st]}`}>{MEMBERSHIP_STATUS_LABEL[st]}</span></div>
+          <p className="mt-1 text-xs text-muted-foreground">{row.membership_expires_at ? `Valid until ${fmt(row.membership_expires_at)} · 12 months from payment` : `Applied ${fmt(row.created_at)} · membership starts when payment succeeds`}</p>
+          {renewing && row.status !== "verified" ? <p className="mt-1 text-xs text-muted-foreground">Paid — waiting for BNAK KYC verification.</p> : null}
+          {tier && membershipCanPay(row) ? <div className="mt-3 grid gap-2">
+            <label className="text-xs font-semibold">M-Pesa phone number<input type="tel" required className={inputClass} value={phone} onChange={(e) => setPhones((c) => ({ ...c, [row.id]: e.target.value }))} /></label>
+            <Button className="h-12 w-full" variant="accent" disabled={!!busy} onClick={() => void pay(row.id, phone)}>{busy === row.id ? <Loader2 className="animate-spin" /> : null} {renewing ? "Renew" : "Pay"} {tier.price} with M-Pesa</Button>
+          </div> : null}
+          {(() => {
+            const coordActive = row.is_coordinator && !!row.coordinator_expires_at && new Date(row.coordinator_expires_at).getTime() > Date.now();
+            const coordSoon = coordActive && daysUntilExpiry(row.coordinator_expires_at!) <= 30;
+            const paidActive = membershipBenefitsUnlocked(row);
+            return <div className="mt-3 grid gap-2 rounded-lg border bg-card p-3">
+              <p><span className="font-semibold">Member category:</span> {tier?.name ?? row.membership_type}</p>
+              <p><span className="font-semibold">Coordinator status:</span> {coordActive ? <span className="rounded-full bg-brand-green px-2 py-0.5 text-xs font-extrabold text-primary-foreground">BNAK COORDINATOR · until {fmt(row.coordinator_expires_at!)}</span> : row.is_coordinator ? "EXPIRED — renew below" : "Not a Coordinator"}</p>
+              {paidActive ? <>
+                {upgradeOptions(row.membership_type).map((o) => <Button key={o.id} variant="outline" className="h-12 w-full" disabled={!!busy} onClick={() => void addOn(row.id, phone, "upgrade", o.id)}>{busy === `${row.id}:upgrade:${o.id}` ? <Loader2 className="animate-spin" /> : null} Upgrade to {o.name} · pay KSh {o.fee.toLocaleString("en-KE")}</Button>)}
+                {row.membership_type !== "coordinator" && (!coordActive || coordSoon) ? <Button variant="outline" className="h-12 w-full" disabled={!!busy} onClick={() => void addOn(row.id, phone, "coordinator")}>{busy === `${row.id}:coordinator:` ? <Loader2 className="animate-spin" /> : null} {row.is_coordinator ? "Renew" : "Become a"} BNAK Coordinator · KSh {COORDINATOR_FEE.toLocaleString("en-KE")}</Button> : null}
+                <p className="text-xs text-muted-foreground">Upgrades keep your member number, name and ID. You can move up but not down. Coordinator status lasts 12 months from its payment.</p>
+              </> : row.payment_status === "recorded" ? <p className="text-xs text-muted-foreground">Renew your membership to upgrade or become a Coordinator.</p> : null}
+            </div>;
+          })()}
+          {rowUnlocked && tier && profile?.bnak_member_number ? <Button className="mt-3 w-full" variant="outline" onClick={() => { const number = profile.bnak_member_number ?? ""; const coord = row.is_coordinator && !!row.coordinator_expires_at && new Date(row.coordinator_expires_at).getTime() > Date.now(); void createMembershipCertificate({ holderName: row.full_name, packageName: coord ? `${tier.name} · BNAK Coordinator` : tier.name, feeKes: tier.amount, number, country: "Kenya", scheme: "Kenya Membership" }).then((pdf) => downloadCertificate(pdf, number)); }}>Download membership certificate</Button>
+            : renewing ? <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Certificate and poster unlock while membership is active.</p> : null}
+        </div>;
+      })}
+      {notice ? <p role="alert" className="text-sm text-destructive">{notice}</p> : null}
+      {session ? <MpesaPaymentStatusPanel session={session.s} purpose="membership" reference={session.id.slice(0, 8).toUpperCase()} phone={rows.find((r) => r.id === session.id)?.phone ?? null} onRetry={async (phone) => { const r = await startPayment({ data: { applicationId: session.id, phone } }); return r.ok ? r.session : r.message; }} onPaid={() => { setSession(null); void load(); void navigate({ to: "/member/welcome" }); }} /> : null}
+    </section>
+    <section aria-label="My business details" className="grid gap-3 rounded-xl border bg-card p-4 text-sm">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-bold text-primary">My business details</h2>
+        {!editing ? <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit</Button> : null}</div>
+      <p className="flex items-center gap-1 text-muted-foreground"><Lock className="size-3.5" /> Verified identity (locked): <strong className="text-foreground">{current.full_name}</strong> · ID {current.id_number ? `•••${current.id_number.slice(-3)}` : "—"}</p>
+      {editing ? <BusinessForm row={current} onDone={(saved) => { setEditing(false); if (saved) void load(); }} /> : <dl className="grid gap-1">
+        <div><dt className="inline font-semibold">Business: </dt><dd className="inline">{current.business_name ?? "—"} · {current.business_type}</dd></div>
+        <div><dt className="inline font-semibold">Monthly turnover: </dt><dd className="inline">{current.turnover_range ?? "Not provided"}</dd></div>
+        <div><dt className="inline font-semibold">Location: </dt><dd className="inline">{[current.estate, current.ward, current.constituency, current.county].filter(Boolean).join(", ")}</dd></div>
+        <div><dt className="inline font-semibold">Contact: </dt><dd className="inline">{current.phone} · {current.email ?? "—"}</dd></div>
+      </dl>}
+    </section>
+  </>;
+}
+
+function BusinessForm({ row, onDone }: { row: Row; onDone: (saved: boolean) => void }) {
+  const [saving, setSaving] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    const v = (k: string) => String(f.get(k) ?? "").trim();
+    setSaving(true);
+    const { error } = await supabase.rpc("update_my_business_details", {
+      _business_name: v("business_name"), _business_type: v("business_type"), _county: v("county"),
+      _constituency: v("constituency"), _ward: v("ward"), _estate: v("estate"), _phone: v("phone"), _email: v("email"),
+    });
+    setSaving(false);
+    if (error) { toast.error("Your details could not be saved. Check all required fields."); return; }
+    toast.success("Business details updated. Your QR profile now shows them.");
+    onDone(true);
+  }
+  const field = (name: string, label: string, value: string | null, type = "text", required = true) =>
+    <label className="font-semibold">{label}{required ? " *" : ""}<input name={name} type={type} required={required} defaultValue={value ?? ""} className={inputClass} /></label>;
+  return <form onSubmit={(e) => void submit(e)} className="grid gap-3 sm:grid-cols-2">
+    {field("business_name", "Business name", row.business_name)}
+    <label className="font-semibold">Business category *<select name="business_type" required defaultValue={row.business_type} className={inputClass}>
+      {[...new Set([row.business_type, ...BUSINESS_TYPES])].map((t) => <option key={t}>{t}</option>)}</select></label>
+    <label className="font-semibold">County *<select name="county" required defaultValue={row.county} className={inputClass}>
+      {[...new Set([row.county, ...COUNTIES])].map((c) => <option key={c}>{c}</option>)}</select></label>
+    {field("constituency", "Constituency", row.constituency, "text", false)}
+    {field("ward", "Ward", row.ward, "text", false)}
+    {field("estate", "Estate / market", row.estate, "text", false)}
+    {field("phone", "Phone", row.phone, "tel")}
+    {field("email", "Email", row.email, "email")}
+    <div className="flex gap-2 sm:col-span-2"><Button type="submit" className="h-12 flex-1" disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : null} Save changes</Button>
+      <Button type="button" variant="outline" className="h-12" onClick={() => onDone(false)}>Cancel</Button></div>
+  </form>;
+}

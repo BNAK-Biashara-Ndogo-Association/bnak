@@ -1,0 +1,20 @@
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/_authenticated")({
+  staticData: { sitemap: "exclude-subtree" },
+  ssr: false,
+  beforeLoad: async ({ location }) => {
+    const { data, error } = await supabase.auth.getUser();
+    if (!error && data.user) return;
+    if (location.pathname === "/member/eac") {
+      const params = new URLSearchParams(location.searchStr);
+      const eac = params.get("package");
+      const eacCountry = params.get("country");
+      throw redirect({ to: "/auth", search: { ...(eac ? { eac } : {}), ...(eacCountry ? { eacCountry } : {}) } });
+    }
+    throw redirect({ to: "/auth" });
+  },
+  component: () => <Outlet />,
+});

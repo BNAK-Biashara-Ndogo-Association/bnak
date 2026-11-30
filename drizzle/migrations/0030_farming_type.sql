@@ -1,0 +1,1 @@
+ALTER TABLE public.membership_applications ADD COLUMN IF NOT EXISTS farming_type text CHECK (farming_type IS NULL OR char_length(farming_type) <= 200);
