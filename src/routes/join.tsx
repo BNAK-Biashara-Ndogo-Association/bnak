@@ -443,10 +443,12 @@ function Join() {
   }
 
   async function submit() {
-    if (assisted && v.assistedPackagePending) return;
+    if (busy || (assisted && v.assistedPackagePending)) return;
     const answer = mathAnswer.trim();
     if (!mathQuestion || !/^[0-9]+$/.test(answer) || Number(answer) !== mathQuestion.answer) {
       setErrors((current) => ({ ...current, mathAnswer: answer ? "Please enter the correct answer." : "Enter an answer to continue." }));
+      document.getElementById("join-math-answer")?.focus();
+      toast.error(answer ? "Check the math answer before continuing." : "Answer the math question before continuing.");
       return;
     }
     const local = validateMembership(v);
@@ -618,7 +620,7 @@ function Join() {
           <span className="text-muted-foreground">{FEE_LABEL}. Your complete KYC activates when Daraja verifies your payment.</span>
         </p>
         {paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <MpesaPhoneChoice registeredPhone={v.phone} busy={paying} label={`Pay ${tier?.price ?? ""} with M-Pesa`} onPay={(phone) => void startFirstPayment(phone)} />}
-        {paymentNotice ? <p className="mt-3 text-sm text-muted-foreground">{paymentNotice}</p> : null}
+        {paymentNotice ? <p role={paymentSession ? "status" : "alert"} className={`mt-3 text-sm ${paymentSession ? "text-muted-foreground" : "text-destructive"}`}>{paymentNotice}</p> : null}
       </div>
     );
   }
@@ -860,7 +862,7 @@ function Join() {
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">
                 <span className="font-semibold">{FEE_LABEL}</span>
                 <br />
-                <span className="text-muted-foreground">After saving, Daraja can send an M-Pesa prompt to your phone. Only a verified payment receipt is recorded as paid.</span>
+                <span className="text-muted-foreground">Save your application, then choose the phone number where you want to receive the M-Pesa prompt.</span>
               </p>
               {errors["form"] ? <p className="text-sm text-destructive">{errors["form"]}</p> : null}
             </div>
@@ -886,7 +888,8 @@ function Join() {
               <Button type="button" variant="accent" onClick={confirmAssistedPackage} className="h-auto flex-1 rounded-full px-4 py-4 font-bold">Continue to Review <ChevronRight /></Button>
             ) : (
               <Button type="button" variant="accent" onClick={() => void submit()} disabled={busy || !mathQuestion} className="h-auto min-w-0 flex-1 whitespace-normal rounded-full px-4 py-4 text-base font-bold">
-                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Save & Pay with M-Pesa
+                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
+                {busy ? "Saving application…" : mathQuestion ? "Save & choose M-Pesa number" : "Loading verification…"}
               </Button>
             )}
           </div>
