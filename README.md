@@ -49,6 +49,8 @@ The standalone build uses Supabase for Google sign-in. The loan-readiness AI and
 
 ### Hostinger GitHub deployment
 
+For Google's on-site sign-in button, set `VITE_GOOGLE_CLIENT_ID` to the Google OAuth web client ID enabled in Supabase Auth. Add `https://biasharandogo.com` to that client's **Authorized JavaScript origins** in Google Cloud and redeploy. Keep the client secret in Supabase. [Supabase Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+
 Choose **Nitro**, Node.js **22.x**, repository root `./`, and package manager **npm**. Set the build command to `npm run build`, the output directory to `.output`, and the entry file relative to that directory to `server/index.mjs`. Add `VITE_BNAK_STANDALONE=true` to the build environment alongside the two public Supabase values. Confirm the build log shows `preset: node-server`.
 
 ### Moving the production backend

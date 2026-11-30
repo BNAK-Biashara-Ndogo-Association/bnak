@@ -16,7 +16,7 @@ export default function config(env: ConfigEnv) {
   const standalone =
     env.mode === "standalone" ||
     (env.command === "build" &&
-      loadEnv(env.mode, process.cwd(), "VITE_").VITE_BNAK_STANDALONE === "true");
+      loadEnv(env.mode, process.cwd(), "VITE_")["VITE_BNAK_STANDALONE"] === "true");
   return defineConfig({
     ...(standalone
       ? {

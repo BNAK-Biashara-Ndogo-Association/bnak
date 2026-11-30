@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { lovable } from "@/integrations/lovable/index";
@@ -6,7 +6,115 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { GOOGLE_RETURN_KEY, safeGoogleReturn } from "@/lib/google-auth-return";
 
-export function GoogleSignInButton({ destination, disabled = false }: { destination: string; disabled?: boolean }) {
+type GoogleSignInProps = { destination: string; disabled?: boolean };
+type GoogleIdentity = {
+  initialize(options: {
+    client_id: string;
+    nonce: string;
+    callback: (response: { credential: string }) => void;
+  }): void;
+  renderButton(container: HTMLElement, options: { text: "continue_with"; size: "large"; width: number }): void;
+};
+
+let googleIdentityLoad: Promise<GoogleIdentity> | undefined;
+
+function loadGoogleIdentity() {
+  googleIdentityLoad ??= new Promise<GoogleIdentity>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => {
+      const identity = (window as Window & { google?: { accounts: { id: GoogleIdentity } } }).google?.accounts.id;
+      if (identity) resolve(identity);
+      else reject(new Error("Google sign-in is unavailable."));
+    };
+    script.onerror = () => reject(new Error("Google sign-in could not load."));
+    document.head.append(script);
+  }).catch((error) => {
+    googleIdentityLoad = undefined;
+    throw error;
+  });
+  return googleIdentityLoad;
+}
+
+function GoogleIdentityButton({ clientId, destination, disabled }: GoogleSignInProps & { clientId: string }) {
+  const router = useRouter();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let active = true;
+    let submitted = false;
+
+    async function renderButton(element: HTMLDivElement) {
+      const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce));
+      const hashedNonce = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const identity = await loadGoogleIdentity();
+      if (!active) return;
+      identity.initialize({
+        client_id: clientId,
+        nonce: hashedNonce,
+        callback: async ({ credential }) => {
+          if (!active || submitted || element.inert) return;
+          submitted = true;
+          setBusy(true);
+          setError("");
+          try {
+            const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: credential, nonce });
+            if (error) throw error;
+            const { data, error: accountError } = await supabase.auth.getUser();
+            if (accountError || !data.user) throw new Error("Google sign-in could not be confirmed.");
+            if (active) await router.navigate({ href: safeGoogleReturn(destination) });
+          } catch {
+            if (active) setError("Google sign-in could not be completed. Please try again.");
+          } finally {
+            if (active) setBusy(false);
+          }
+        },
+      });
+      identity.renderButton(element, { text: "continue_with", size: "large", width: Math.min(400, element.clientWidth) });
+    }
+
+    void renderButton(container).catch(() => {
+      if (active) setError("Google sign-in could not load. Please try again.");
+    });
+    return () => {
+      active = false;
+      container.replaceChildren();
+    };
+  }, [attempt, clientId, destination, router]);
+
+  return (
+    <div className="grid gap-2">
+      <div ref={containerRef} className="flex min-h-10 justify-center" inert={disabled || busy || !!error} />
+      {busy && <p role="status" className="text-sm">Signing in with Google…</p>}
+      {error && (
+        <>
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+          <Button type="button" variant="outline" disabled={disabled} onClick={() => {
+            setError("");
+            setAttempt((previous) => previous + 1);
+          }}>Retry Google sign-in</Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function GoogleSignInButton(props: GoogleSignInProps) {
+  const clientId = import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim();
+  if (import.meta.env["VITE_BNAK_STANDALONE"] === "true" && clientId) {
+    return <GoogleIdentityButton {...props} clientId={clientId} />;
+  }
+  return <GoogleRedirectButton {...props} />;
+}
+
+function GoogleRedirectButton({ destination, disabled = false }: GoogleSignInProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -17,7 +125,7 @@ export function GoogleSignInButton({ destination, disabled = false }: { destinat
     try {
       sessionStorage.setItem(GOOGLE_RETURN_KEY, target);
       const callback = `${window.location.origin}/auth/callback`;
-      if (import.meta.env.VITE_BNAK_STANDALONE === "true") {
+      if (import.meta.env["VITE_BNAK_STANDALONE"] === "true") {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: callback },
