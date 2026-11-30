@@ -59,14 +59,14 @@ export const Route = createFileRoute("/join")({
 type Values = {
   fullName: string; phone: string; email: string; country: string; gender: string; ageGroup: string; idType: string; idNumber: string; idFrontPath: string; idBackPath: string;
   businessName: string; businessType: string; premises: string; county: string; constituency: string; ward: string; estate: string;
-  interests: string[]; membershipType: string; companyWebsite: string; assistedPackagePending: boolean;
+  interests: string[]; membershipType: string; assistedPackagePending: boolean;
   registeredBusinessName: string; registrationNumber: string; certificatePath: string; farmingType: string; turnoverRange: string; coordinatorArea: string; coordinatorRole: string;
 };
 
 const EMPTY: Values = {
   fullName: "", phone: "", email: "", country: "Kenya", gender: "", ageGroup: "", idType: "", idNumber: "", idFrontPath: "", idBackPath: "",
   businessName: "", businessType: "", premises: "", county: "", constituency: "", ward: "", estate: "",
-  interests: [], membershipType: "micro", assistedPackagePending: true, companyWebsite: "", registeredBusinessName: "", registrationNumber: "", certificatePath: "", farmingType: "", turnoverRange: "", coordinatorArea: "", coordinatorRole: "",
+  interests: [], membershipType: "micro", assistedPackagePending: true, registeredBusinessName: "", registrationNumber: "", certificatePath: "", farmingType: "", turnoverRange: "", coordinatorArea: "", coordinatorRole: "",
 };
 
 const field = "w-full rounded-xl border bg-background px-4 py-3.5 text-base outline-none focus:border-primary focus:ring-2 focus:ring-ring/40";
@@ -469,8 +469,12 @@ function Join() {
       const { assistedPackagePending: _assistedPackagePending, ...details } = v;
       const res = await (assisted ? sendAssisted : send)({ data: { ...details, submissionId } as unknown as MembershipInput });
       if (res.ok) {
+        if (res.id === "ignored") {
+          setErrors({ form: "Your application was not saved. Please try again." });
+          return;
+        }
         if (res.membershipType && res.membershipType !== v.membershipType) setV((current) => ({ ...current, membershipType: res.membershipType ?? current.membershipType }));
-        if (res.id !== "ignored") setApplicationId(res.id);
+        setApplicationId(res.id);
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
       } else {
         setErrors(res.errors);
@@ -672,10 +676,6 @@ function Join() {
         </ol>
 
         <div className="rounded-2xl border bg-card p-5 md:p-8">
-          <div className="absolute -left-[9999px]" aria-hidden="true">
-            <input tabIndex={-1} autoComplete="off" value={v.companyWebsite} onChange={(e) => set("companyWebsite", e.target.value)} />
-          </div>
-
           {step === 0 ? (
             <div className="grid gap-5">
               <div>

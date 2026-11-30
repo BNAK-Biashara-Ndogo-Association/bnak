@@ -85,10 +85,7 @@ export const businessRegistrationSchema = businessRegistrationFieldsSchema.super
 
 export const membershipSchema = z.intersection(
   stepAboutSchema,
-  stepBusinessSchema.merge(stepPackageSchema).extend({
-    /** Honeypot: real people never see or fill this in. */
-    companyWebsite: z.string().max(500).optional(),
-  }),
+  stepBusinessSchema.merge(stepPackageSchema),
 ).and(businessRegistrationSchema).and(z.object({
   /** Stable across retries and devices, preventing duplicate KYC applications. */
   submissionId: z.string().uuid().optional(),

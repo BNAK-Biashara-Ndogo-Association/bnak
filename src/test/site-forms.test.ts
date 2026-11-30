@@ -41,6 +41,11 @@ describe("Membership application rules", () => {
     expect(validateMembership({ ...VALID, email: "" }).errors["email"]).toBeTruthy();
     expect(validateMembership(VALID).ok).toBe(true);
   });
+  it("discards the obsolete honeypot value in saved membership drafts", () => {
+    const result = validateMembership({ ...VALID, companyWebsite: "https://example.com/" + "x".repeat(500) });
+    expect(result.ok).toBe(true);
+    expect(result.data).not.toHaveProperty("companyWebsite");
+  });
   it("accepts an ID number without either ID photo", () => {
     const result = validateMembership(VALID);
     expect(result.ok).toBe(true);

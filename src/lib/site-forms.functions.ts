@@ -41,9 +41,6 @@ export const submitMembership = createServerFn({ method: "POST" })
     if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
     const d = parsed.data;
 
-    // Honeypot: silently accept and drop bot submissions.
-    if (d.companyWebsite) return { ok: true, id: "ignored" };
-
     const id = d.submissionId ?? crypto.randomUUID();
     const client = context.supabase;
     const { data: account, error: accountError } = await client.auth.getUser();
@@ -253,7 +250,6 @@ export const submitAssistedMembership = createServerFn({ method: "POST" })
     const parsed = membershipSchema.safeParse(data);
     if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
     const d = parsed.data;
-    if (d.companyWebsite) return { ok: true, id: "ignored" };
     const applicantEmail = d.email.trim().toLowerCase();
     if (!applicantEmail) return { ok: false, errors: { email: "Enter the applicant’s email address" } };
     const { data: account, error: accountError } = await context.supabase.auth.getUser();
