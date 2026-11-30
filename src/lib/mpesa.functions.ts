@@ -10,7 +10,7 @@ import { EVENTS, getMembershipTier } from "@/lib/site-data";
 import { formatIssues, isKenyanPhone } from "@/lib/form-rules";
 import { submissionsClient } from "@/lib/site-forms.functions";
 import { createMpesaConfig, MPESA_CALLBACK_ORIGIN, MPESA_PAYMENT_STATUSES, paymentStatusRequestSchema } from "@/lib/mpesa-rules";
-import { hashPaymentToken, initiateDarajaPayment, paymentTokensEqual } from "@/lib/mpesa.server";
+import { hashPaymentToken, initiateDarajaPayment, paymentTokensEqual, queryStkResultCode } from "@/lib/mpesa.server";
 
 export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -151,14 +151,36 @@ export const getMpesaPaymentStatus = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: payment, error } = await supabaseAdmin.from("mpesa_payments")
-      .select("id,purpose,status,amount,mpesa_receipt_number,status_token_hash,membership_application_id,event_registration_id,eac_application_id,monday_registration_id,partner_application_id,kazi_subscription_id")
+      .select("id,purpose,status,amount,mpesa_receipt_number,status_token_hash,membership_application_id,event_registration_id,eac_application_id,monday_registration_id,partner_application_id,kazi_subscription_id,checkout_request_id,provider_environment,created_at,updated_at")
       .eq("id", data.paymentId).maybeSingle();
     const suppliedHash = await hashPaymentToken(data.statusToken);
     if (error || !payment || !paymentTokensEqual(suppliedHash, payment.status_token_hash)) {
       return { ok: false as const, message: "Payment status is unavailable for this link." };
     }
-    const status = MPESA_PAYMENT_STATUSES.find((candidate) => candidate === payment.status);
+    let status = MPESA_PAYMENT_STATUSES.find((candidate) => candidate === payment.status);
     if (!status) return { ok: false as const, message: "Payment status is unavailable." };
+    const now = Date.now();
+    const checkoutId = payment.checkout_request_id;
+    if (status === "pending" && checkoutId && now - Date.parse(payment.created_at) < 15 * 60_000 && now - Date.parse(payment.updated_at) >= 12_000) {
+      const config = loadMpesaConfig();
+      if (config?.environment === payment.provider_environment) {
+        // Claim a query slot on the row so concurrent polls don't all query Daraja.
+        const checkedAt = new Date(now).toISOString();
+        const { data: claimed } = await supabaseAdmin.from("mpesa_payments").update({ updated_at: checkedAt })
+          .eq("id", payment.id).eq("status", "pending").eq("updated_at", payment.updated_at).select("id").maybeSingle();
+        if (claimed && await queryStkResultCode(config, checkoutId) === "1032") {
+          const completedAt = new Date().toISOString();
+          const { data: cancelled } = await supabaseAdmin.from("mpesa_payments").update({
+            status: "cancelled",
+            result_code: 1032,
+            result_description: "The M-Pesa request was cancelled.",
+            completed_at: completedAt,
+            updated_at: completedAt,
+          }).eq("id", payment.id).eq("status", "pending").eq("checkout_request_id", checkoutId).select("id").maybeSingle();
+          if (cancelled) status = "cancelled";
+        }
+      }
+    }
     return {
       ok: true as const,
       status,

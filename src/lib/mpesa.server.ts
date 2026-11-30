@@ -165,7 +165,7 @@ export async function initiateDarajaPayment(
     return {
       ok: true,
       session: { paymentId, statusToken },
-      message: result.CustomerMessage || "Check your phone and enter your M-Pesa PIN.",
+      message: "Check your phone and enter your M-Pesa PIN.",
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Daraja is unavailable";
@@ -177,7 +177,7 @@ export async function initiateDarajaPayment(
   }
 }
 
-export async function verifySuccessfulStkWithDaraja(config: MpesaConfig, checkoutRequestId: string): Promise<boolean> {
+export async function queryStkResultCode(config: MpesaConfig, checkoutRequestId: string): Promise<string | null> {
   try {
     const token = await accessToken(config);
     const timestamp = mpesaTimestamp(new Date());
@@ -191,11 +191,15 @@ export async function verifySuccessfulStkWithDaraja(config: MpesaConfig, checkou
         CheckoutRequestID: checkoutRequestId,
       }),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return null;
     const result = stkQuerySchema.parse(await response.json());
-    return result.CheckoutRequestID === checkoutRequestId && String(result.ResultCode) === "0";
+    return result.CheckoutRequestID === checkoutRequestId && result.ResultCode !== undefined ? String(result.ResultCode) : null;
   } catch (error) {
     console.error("Daraja payment verification failed", error instanceof Error ? error.message : "Unknown provider error");
-    return false;
+    return null;
   }
+}
+
+export async function verifySuccessfulStkWithDaraja(config: MpesaConfig, checkoutRequestId: string): Promise<boolean> {
+  return await queryStkResultCode(config, checkoutRequestId) === "0";
 }

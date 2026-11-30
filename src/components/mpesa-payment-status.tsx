@@ -80,12 +80,12 @@ export function MpesaPaymentStatusPanel({ session: initialSession, purpose, refe
       <div className="flex items-start gap-3">
         {status === "paid" ? <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-brand-green" /> : terminal ? <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-destructive" /> : <Smartphone className="mt-0.5 h-6 w-6 shrink-0 text-primary" />}
         <div className="min-w-0 flex-1">
-          <p className="font-display text-xl font-bold text-primary">{status === "paid" ? "M-Pesa payment received" : terminal ? "Payment not completed" : "Complete payment on your phone"}</p>
+          <p className="font-display text-xl font-bold text-primary">{status === "paid" ? "M-Pesa payment received" : status === "cancelled" ? "M-Pesa prompt cancelled" : terminal ? "Payment not completed" : "Complete payment on your phone"}</p>
           <p className="mt-1 text-sm text-muted-foreground">{message}</p>
           {amount !== null ? <p className="mt-2 text-sm font-semibold">Amount: KSh {amount.toLocaleString("en-KE")}</p> : null}
           {receipt ? <p className="mt-1 break-words text-sm"><strong>M-Pesa receipt:</strong> {receipt}</p> : null}
           <p className="mt-2 break-words text-xs text-muted-foreground">BNAK reference: {reference}</p>
-          {!terminal ? <p className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-primary"><Loader2 className="h-4 w-4 animate-spin" /> Waiting for Daraja confirmation…</p> : null}
+          {!terminal && !stalled ? <p className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-primary"><Loader2 className="h-4 w-4 animate-spin" /> Waiting for M-Pesa confirmation…</p> : null}
         </div>
       </div>
       {canRetry ? <div className="mt-4 grid gap-2 sm:grid-cols-2">

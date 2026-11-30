@@ -621,7 +621,7 @@ function Join() {
         <p className="mt-6 rounded-xl bg-secondary p-4 text-sm">
           {tier?.name} package · {tier?.price}
           <br />
-          <span className="text-muted-foreground">{FEE_LABEL}. Your complete KYC activates when Daraja verifies your payment.</span>
+          <span className="text-muted-foreground">{FEE_LABEL}. Your membership activates once your M-Pesa payment is verified.</span>
         </p>
         {paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <MpesaPhoneChoice registeredPhone={v.phone} busy={paying} label={`Pay ${tier?.price ?? ""} with M-Pesa`} onPay={(phone) => void startFirstPayment(phone)} />}
         {paymentNotice ? <p role={paymentSession ? "status" : "alert"} className={`mt-3 text-sm ${paymentSession ? "text-muted-foreground" : "text-destructive"}`}>{paymentNotice}</p> : null}

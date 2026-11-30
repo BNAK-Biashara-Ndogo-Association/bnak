@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createMpesaConfig,
   MPESA_CALLBACK_ORIGIN,
@@ -10,9 +10,23 @@ import {
   parseMpesaTransactionDate,
   paymentStatusForResultCode,
 } from "@/lib/mpesa-rules";
-import { createPaymentToken, hashPaymentToken, paymentTokensEqual } from "@/lib/mpesa.server";
+import { createPaymentToken, hashPaymentToken, paymentTokensEqual, queryStkResultCode } from "@/lib/mpesa.server";
 
 describe("Daraja payment rules", () => {
+  it("uses a queried cancellation only for the matching checkout", async () => {
+    const config = { environment: "sandbox" as const, shortcode: "174379", passkey: "test", consumerKey: "test", consumerSecret: "test" };
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ access_token: "test" }))
+      .mockResolvedValueOnce(Response.json({ CheckoutRequestID: "current", ResultCode: 1032 }))
+      .mockResolvedValueOnce(Response.json({ access_token: "test" }))
+      .mockResolvedValueOnce(Response.json({ CheckoutRequestID: "different", ResultCode: 1032 }));
+    try {
+      await expect(queryStkResultCode(config, "current")).resolves.toBe("1032");
+      await expect(queryStkResultCode(config, "current")).resolves.toBeNull();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
   it("uses high-entropy private tokens and compares only their hashes", async () => {
     const callbackToken = createPaymentToken();
     const otherToken = createPaymentToken();
