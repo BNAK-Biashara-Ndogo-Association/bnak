@@ -4,7 +4,7 @@ import { ChevronLeft, HelpCircle, Briefcase, CalendarDays, GraduationCap, Handsh
 import { useEffect, useState } from "react";
 
 import { SITE, telHref } from "@/lib/site-data";
-import bnakLogo from "@/assets/bnak-logo.png.asset.json";
+import bnakLogo from "@/assets/bnak-logo.png";
 import { InstallAppButton, ShareAppButton } from "@/components/install-app";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/account-context";
@@ -29,7 +29,7 @@ function Wordmark() {
   return (
     <Link to="/" className="flex min-w-0 shrink-0 items-center" aria-label="BNAK home">
       <img
-        src={bnakLogo.url}
+        src={bnakLogo}
         alt="BNAK — Biashara Ndogo Association of Kenya"
         width={1508}
         height={464}
@@ -161,7 +161,7 @@ export function SiteFooter() {
         <div className="min-w-0">
           <Link to="/" className="mb-5 inline-flex max-w-full items-center rounded-xl bg-primary-foreground px-4 py-2.5" aria-label="BNAK home">
             <img
-              src={bnakLogo.url}
+              src={bnakLogo}
               alt="BNAK — Biashara Ndogo Association of Kenya"
               width={1508}
               height={464}

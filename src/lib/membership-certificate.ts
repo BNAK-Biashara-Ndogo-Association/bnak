@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import logo from "@/assets/bnak-logo.png.asset.json";
+import logo from "@/assets/bnak-logo.png";
 
 /** Printed signatories; leave a name empty to show the title on a signature line only. */
 export const CERTIFICATE_SIGNATORIES = [
@@ -39,7 +39,7 @@ export async function createMembershipCertificate(input: CertificateInput): Prom
     page.drawText(text, { x: (width - font.widthOfTextAtSize(text, size)) / 2, y, size, font, color });
 
   try {
-    const bytes = new Uint8Array(await (await fetch(logo.url)).arrayBuffer());
+    const bytes = new Uint8Array(await (await fetch(logo)).arrayBuffer());
     const img = await pdf.embedPng(bytes);
     const h = 62; const w = (img.width / img.height) * h;
     page.drawImage(img, { x: (width - w) / 2, y: height - 120, width: w, height: h });

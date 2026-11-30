@@ -9,7 +9,7 @@ import { SavedRegistrationChoice } from "@/components/saved-registration-choice"
 import { useAccount } from "@/components/account-context";
 import { MpesaPhoneChoice } from "@/components/mpesa-phone-choice";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
-import bnakLogo from "@/assets/bnak-logo.png.asset.json";
+import bnakLogo from "@/assets/bnak-logo.png";
 import { getMyPartnerApplications, startPartnerPayment, submitPartnerApplication } from "@/lib/partner.functions";
 import { commissionIsActive, partnerApplicationSchema, partnerTierName, type PartnerTier } from "@/lib/partner-rules";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
@@ -225,7 +225,7 @@ async function downloadPartnerPoster(app: PartnerApp) {
   g.fillStyle = "#ffffff"; g.fillRect(0, 0, 1080, 1350);
   g.fillStyle = blue; g.fillRect(0, 0, 1080, 300);
   g.fillStyle = red; g.fillRect(0, 300, 1080, 16); g.fillStyle = green; g.fillRect(0, 316, 1080, 16);
-  try { const img = new Image(); img.src = bnakLogo.url; await img.decode(); const h = 200, w = (img.naturalWidth / img.naturalHeight) * h; g.fillStyle = "#fff"; g.fillRect(60, 50, w + 20, h); g.drawImage(img, 70, 50, w, h); } catch { /* logo optional */ }
+  try { const img = new Image(); img.src = bnakLogo; await img.decode(); const h = 200, w = (img.naturalWidth / img.naturalHeight) * h; g.fillStyle = "#fff"; g.fillRect(60, 50, w + 20, h); g.drawImage(img, 70, 50, w, h); } catch { /* logo optional */ }
   g.textAlign = "center"; g.fillStyle = blue;
   g.font = "bold 48px sans-serif"; g.fillText("PROUD", 540, 460);
   g.font = "bold 84px sans-serif"; g.fillText(partnerTierName(app.tier).toUpperCase(), 540, 570, 980);
