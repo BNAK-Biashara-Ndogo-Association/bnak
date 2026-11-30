@@ -81,6 +81,32 @@ export type InitiatePaymentResult =
   | { ok: true; session: MpesaPaymentSession; message: string }
   | { ok: false; code: "pending" | "provider" | "storage"; message: string };
 
+export async function reconcileClosedMpesaPrompt(
+  client: SupabaseClient<Database>,
+  config: MpesaConfig,
+  payment: { id: string; checkout_request_id: string | null; provider_environment: string; updated_at: string },
+): Promise<"cancelled" | "timeout" | null> {
+  const checkoutId = payment.checkout_request_id;
+  const now = Date.now();
+  if (!checkoutId || config.environment !== payment.provider_environment || now - Date.parse(payment.updated_at) < 12_000) return null;
+  // Use the timestamp to limit concurrent status queries for the same payment.
+  const { data: claimed } = await client.from("mpesa_payments").update({ updated_at: new Date(now).toISOString() })
+    .eq("id", payment.id).eq("status", "pending").eq("updated_at", payment.updated_at).select("id").maybeSingle();
+  if (!claimed) return null;
+  const code = await queryStkResultCode(config, checkoutId);
+  if (code !== "1032" && code !== "1037") return null;
+  const status = code === "1032" ? "cancelled" : "timeout";
+  const completedAt = new Date().toISOString();
+  const { data: closed } = await client.from("mpesa_payments").update({
+    status,
+    result_code: Number(code),
+    result_description: status === "cancelled" ? "The M-Pesa request was cancelled." : "The M-Pesa request timed out.",
+    completed_at: completedAt,
+    updated_at: completedAt,
+  }).eq("id", payment.id).eq("status", "pending").eq("checkout_request_id", checkoutId).select("id").maybeSingle();
+  return closed ? status : null;
+}
+
 export async function initiateDarajaPayment(
   client: SupabaseClient<Database>,
   config: MpesaConfig,
@@ -92,10 +118,14 @@ export async function initiateDarajaPayment(
   if (!phone) return { ok: false, code: "provider", message: "Enter a valid Kenyan M-Pesa phone number." };
 
   const targetColumn = target.purpose === "membership" ? "membership_application_id" : target.purpose === "eac" ? "eac_application_id" : target.purpose === "monday" ? "monday_registration_id" : target.purpose === "partner" ? "partner_application_id" : target.purpose === "kazi" ? "kazi_subscription_id" : "event_registration_id";
-  const { data: active } = await client.from("mpesa_payments").select("id")
+  const { data: active, error: activeError } = await client.from("mpesa_payments").select("id,status,checkout_request_id,provider_environment,updated_at")
     .eq(targetColumn, target.targetId).in("status", ["initiating", "pending"])
     .gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString()).limit(1);
-  if (active?.length) return { ok: false, code: "pending", message: "An M-Pesa prompt is already pending. Wait a few minutes before trying again." };
+  if (activeError) return { ok: false, code: "storage", message: "We couldn’t check the previous M-Pesa request. Please try again." };
+  const previous = active?.[0];
+  if (previous && (previous.status !== "pending" || !await reconcileClosedMpesaPrompt(client, config, previous))) {
+    return { ok: false, code: "pending", message: "An M-Pesa prompt is still open. If you cancelled it on your phone, wait a few seconds and retry so we can check its status." };
+  }
 
   const paymentId = crypto.randomUUID();
   const callbackToken = createPaymentToken();

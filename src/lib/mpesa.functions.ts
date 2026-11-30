@@ -10,7 +10,7 @@ import { EVENTS, getMembershipTier } from "@/lib/site-data";
 import { formatIssues, isKenyanPhone } from "@/lib/form-rules";
 import { submissionsClient } from "@/lib/site-forms.functions";
 import { createMpesaConfig, MPESA_CALLBACK_ORIGIN, MPESA_PAYMENT_STATUSES, paymentStatusRequestSchema } from "@/lib/mpesa-rules";
-import { hashPaymentToken, initiateDarajaPayment, paymentTokensEqual, queryStkResultCode } from "@/lib/mpesa.server";
+import { hashPaymentToken, initiateDarajaPayment, paymentTokensEqual, reconcileClosedMpesaPrompt } from "@/lib/mpesa.server";
 
 export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -159,27 +159,9 @@ export const getMpesaPaymentStatus = createServerFn({ method: "POST" })
     }
     let status = MPESA_PAYMENT_STATUSES.find((candidate) => candidate === payment.status);
     if (!status) return { ok: false as const, message: "Payment status is unavailable." };
-    const now = Date.now();
-    const checkoutId = payment.checkout_request_id;
-    if (status === "pending" && checkoutId && now - Date.parse(payment.created_at) < 15 * 60_000 && now - Date.parse(payment.updated_at) >= 12_000) {
+    if (status === "pending" && Date.now() - Date.parse(payment.created_at) < 15 * 60_000) {
       const config = loadMpesaConfig();
-      if (config?.environment === payment.provider_environment) {
-        // Claim a query slot on the row so concurrent polls don't all query Daraja.
-        const checkedAt = new Date(now).toISOString();
-        const { data: claimed } = await supabaseAdmin.from("mpesa_payments").update({ updated_at: checkedAt })
-          .eq("id", payment.id).eq("status", "pending").eq("updated_at", payment.updated_at).select("id").maybeSingle();
-        if (claimed && await queryStkResultCode(config, checkoutId) === "1032") {
-          const completedAt = new Date().toISOString();
-          const { data: cancelled } = await supabaseAdmin.from("mpesa_payments").update({
-            status: "cancelled",
-            result_code: 1032,
-            result_description: "The M-Pesa request was cancelled.",
-            completed_at: completedAt,
-            updated_at: completedAt,
-          }).eq("id", payment.id).eq("status", "pending").eq("checkout_request_id", checkoutId).select("id").maybeSingle();
-          if (cancelled) status = "cancelled";
-        }
-      }
+      if (config) status = await reconcileClosedMpesaPrompt(supabaseAdmin, config, payment) ?? status;
     }
     return {
       ok: true as const,
