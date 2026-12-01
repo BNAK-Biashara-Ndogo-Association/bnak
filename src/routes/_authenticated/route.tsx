@@ -8,6 +8,10 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ location }) => {
     const { data, error } = await supabase.auth.getUser();
     if (!error && data.user) return;
+    if (location.pathname.startsWith("/admin/")) {
+      const next = location.pathname.slice("/admin/".length);
+      throw redirect({ to: "/admin", search: { next } });
+    }
     if (location.pathname === "/member/eac") {
       const params = new URLSearchParams(location.searchStr);
       const eac = params.get("package");

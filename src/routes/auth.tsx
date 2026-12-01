@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleRegistrationTarget } from "@/lib/google-auth-return";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, ClipboardList, Loader2, Mail, ShieldCheck, ShoppingBag, Store, User, UserPlus } from "lucide-react";
+import { ArrowRight, ClipboardList, Loader2, Mail, ShoppingBag, Store, User, UserPlus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -231,7 +231,6 @@ function Account() {
         <Button asChild size="lg" variant="accent"><Link to="/member/buy-bnak"><ShoppingBag /> BUY BNAK — My Poster</Link></Button>
         <Button asChild size="lg" variant="outline"><Link to="/member/kazi"><Store /> BNAK KAZI — My opportunities</Link></Button>
         <Button size="lg" onClick={() => void goToRegistration()}>Continue registration <ArrowRight /></Button>
-        <Button asChild variant="outline"><Link to="/admin/operations"><ShieldCheck /> Staff administration</Link></Button>
         <Button asChild variant="outline"><Link to="/join" search={{ who: "other", ...(tier ? { tier } : {}) }}><UserPlus /> Register someone else</Link></Button>
         <Button variant="outline" onClick={() => void signOut()}>Sign out</Button>
       </div> : <>

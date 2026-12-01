@@ -163,6 +163,14 @@ export const getMpesaPaymentStatus = createServerFn({ method: "POST" })
       const config = loadMpesaConfig();
       if (config) status = await reconcileClosedMpesaPrompt(supabaseAdmin, config, payment) ?? status;
     }
+    if (status === "paid" && payment.purpose === "membership" && payment.membership_application_id) {
+      try {
+        const { completePaidAssistedMembership } = await import("@/lib/assisted-membership.server");
+        await completePaidAssistedMembership(payment.membership_application_id);
+      } catch (error) {
+        console.error("Paid membership follow-up failed", error);
+      }
+    }
     return {
       ok: true as const,
       status,

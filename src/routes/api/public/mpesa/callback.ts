@@ -21,12 +21,24 @@ export const Route = createFileRoute("/api/public/mpesa/callback")({
         const suppliedHash = await hashPaymentToken(query.data.token);
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { data: payment, error: paymentError } = await supabaseAdmin.from("mpesa_payments")
-          .select("id,status,amount,phone,callback_token_hash,merchant_request_id,checkout_request_id")
+          .select("id,status,purpose,membership_application_id,amount,phone,callback_token_hash,merchant_request_id,checkout_request_id")
           .eq("id", query.data.paymentId).maybeSingle();
         if (paymentError || !payment || !paymentTokensEqual(suppliedHash, payment.callback_token_hash)) {
           return Response.json({ ResultCode: 1, ResultDesc: "Rejected" }, { status: 401 });
         }
-        if (payment.status === "paid") return Response.json({ ResultCode: 0, ResultDesc: "Accepted" });
+        async function acceptPaidPayment() {
+          if (payment?.purpose === "membership" && payment.membership_application_id) {
+            try {
+              const { completePaidAssistedMembership } = await import("@/lib/assisted-membership.server");
+              await completePaidAssistedMembership(payment.membership_application_id);
+            } catch (error) {
+              console.error("Paid membership follow-up failed", error);
+              return Response.json({ ResultCode: 1, ResultDesc: "Membership follow-up pending" }, { status: 503 });
+            }
+          }
+          return Response.json({ ResultCode: 0, ResultDesc: "Accepted" });
+        }
+        if (payment.status === "paid") return acceptPaidPayment();
 
         let payload: unknown;
         try { payload = await request.json(); } catch { return Response.json({ ResultCode: 1, ResultDesc: "Invalid JSON" }, { status: 400 }); }
@@ -72,6 +84,7 @@ export const Route = createFileRoute("/api/public/mpesa/callback")({
           console.error("M-Pesa payment finalization failed", finalizeError?.message ?? "Payment mismatch");
           return Response.json({ ResultCode: 1, ResultDesc: "Could not save confirmation" }, { status: 500 });
         }
+        if (receipt) return acceptPaidPayment();
         return Response.json({ ResultCode: 0, ResultDesc: "Accepted" });
       },
     },
