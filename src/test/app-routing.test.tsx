@@ -15,7 +15,7 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
-  it.each(["/about", "/services", "/kazi", "/join", "/resources", "/contact", "/parcel-agents", "/admin/parcel-agents", "/admin/operations", "/buy-bnak", "/buy-bnak/BNAK-M000123", "/member/buy-bnak", "/member/kazi"])(
+  it.each(["/about", "/services", "/kazi", "/join", "/resources", "/contact", "/parcel-agents", "/admin", "/buy-bnak", "/buy-bnak/BNAK-M000123", "/member/buy-bnak", "/member/kazi"])(
     "serves the %s page",
     (path) => {
       const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
@@ -23,6 +23,17 @@ describe("App routing", () => {
       const matches = router.matchRoutes(path as "/about");
 
       expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+    },
+  );
+
+  it.each(["operations", "parcel-agents", "biashara-monday"] as const)(
+    "redirects the old %s address to the single administrator page",
+    (section) => {
+      const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+      const legacy = router.routesByPath[`/admin/${section}`];
+      expect(() => legacy.options.beforeLoad?.({} as never)).toThrow(
+        expect.objectContaining({ options: expect.objectContaining({ to: "/admin", search: { next: section } }) }),
+      );
     },
   );
 });

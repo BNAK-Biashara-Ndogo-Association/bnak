@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { QueryErrorResetBoundary, useQueryClient } from "@tanstack/react-query";
+import { CatchBoundary, createFileRoute, useNavigate } from "@tanstack/react-router";
 import bnakLogo from "@/assets/bnak-logo.png";
 import { useAccount } from "@/components/account-context";
+import { AdminHeader, type AdminSection } from "@/components/admin-header";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,24 @@ export const Route = createFileRoute("/admin")({
 const inputClass =
   "min-h-11 w-full rounded-xl border bg-background px-4 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
+const panels = {
+  operations: lazy(() =>
+    import("@/components/admin/operations").then(({ OperationsAdmin }) => ({
+      default: OperationsAdmin,
+    })),
+  ),
+  "parcel-agents": lazy(() =>
+    import("@/components/admin/parcel-agents").then(({ ParcelAgentAdmin }) => ({
+      default: ParcelAgentAdmin,
+    })),
+  ),
+  "biashara-monday": lazy(() =>
+    import("@/components/admin/biashara-monday").then(({ MondayAdmin }) => ({
+      default: MondayAdmin,
+    })),
+  ),
+};
+
 function AdminSignIn() {
   const { user, loading } = useAccount();
   const { next } = Route.useSearch();
@@ -29,10 +48,22 @@ function AdminSignIn() {
   const [error, setError] = useState("");
   const [recovering, setRecovering] = useState(false);
   const [notice, setNotice] = useState("");
+  const [verifiedAdminId, setVerifiedAdminId] = useState<string | null>(null);
+  const [section, setSection] = useState<AdminSection>("operations");
   const userId = user?.id;
+  const isAdmin = !!userId && verifiedAdminId === userId;
 
   useEffect(() => {
-    if (!userId) return;
+    if (!next) return;
+    setSection(next === "parcel-agents" || next === "biashara-monday" ? next : "operations");
+    void navigate({ to: "/admin", search: {}, replace: true });
+  }, [next, navigate]);
+
+  useEffect(() => {
+    if (!userId) {
+      setVerifiedAdminId(null);
+      return;
+    }
     let current = true;
     async function checkAccess() {
       try {
@@ -48,13 +79,7 @@ function AdminSignIn() {
           setError("This account does not have administrator access.");
           return;
         }
-        const to =
-          next === "parcel-agents"
-            ? "/admin/parcel-agents"
-            : next === "biashara-monday"
-              ? "/admin/biashara-monday"
-              : "/admin/operations";
-        await navigate({ to, replace: true });
+        setVerifiedAdminId(userId);
       } catch {
         if (current)
           setError("Administrator access could not be verified. Please try signing in again.");
@@ -64,7 +89,7 @@ function AdminSignIn() {
     return () => {
       current = false;
     };
-  }, [userId, next, navigate]);
+  }, [userId]);
 
   function changeMode(recover: boolean) {
     setRecovering(recover);
@@ -117,6 +142,45 @@ function AdminSignIn() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (isAdmin) {
+    const Panel = panels[section];
+    return (
+      <>
+        <AdminHeader section={section} onSectionChange={setSection} />
+        <QueryErrorResetBoundary key={section}>
+          {({ reset: resetQuery }) => (
+            <CatchBoundary
+              getResetKey={() => section}
+              errorComponent={({ reset }) => (
+                <section className="mx-auto grid max-w-xl justify-items-center gap-4 px-5 py-16 text-center">
+                  <p role="alert">This administration section couldn’t load.</p>
+                  <Button
+                    onClick={() => {
+                      resetQuery();
+                      reset();
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </section>
+              )}
+            >
+              <Suspense
+                fallback={
+                  <p role="status" className="px-5 py-16 text-center">
+                    Loading administration records…
+                  </p>
+                }
+              >
+                <Panel />
+              </Suspense>
+            </CatchBoundary>
+          )}
+        </QueryErrorResetBoundary>
+      </>
+    );
   }
 
   return (

@@ -32,6 +32,8 @@ export default defineConfig(({ command }) => ({
               request.mode === "navigate" &&
               !url.pathname.startsWith("/~oauth") &&
               !url.pathname.startsWith("/api/") &&
+              url.pathname !== "/admin" &&
+              !url.pathname.startsWith("/admin/") &&
               url.pathname !== "/auth/callback",
             handler: "NetworkFirst",
             options: {
