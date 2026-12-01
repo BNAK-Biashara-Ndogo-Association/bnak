@@ -1,10 +1,17 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 
-const AccountContext = createContext<{ user: User | null; loading: boolean }>({ user: null, loading: true });
+type AccountState = {
+  user: User | null;
+  loading: boolean;
+  recoveryUserId: string | null;
+  clearRecovery: () => void;
+};
 
-export function AccountProvider({ user, loading, children }: { user: User | null; loading: boolean; children: ReactNode }) {
-  return <AccountContext.Provider value={{ user, loading }}>{children}</AccountContext.Provider>;
+const AccountContext = createContext<AccountState>({ user: null, loading: true, recoveryUserId: null, clearRecovery: () => {} });
+
+export function AccountProvider({ children, ...account }: AccountState & { children: ReactNode }) {
+  return <AccountContext.Provider value={account}>{children}</AccountContext.Provider>;
 }
 
 export function useAccount() {

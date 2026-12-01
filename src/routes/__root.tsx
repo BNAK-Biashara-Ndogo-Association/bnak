@@ -152,6 +152,7 @@ function RootComponent() {
   const publicLayout = pathname !== "/admin" && !pathname.startsWith("/admin/");
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
 
   useEffect(() => { registerBnakServiceWorker(); }, []);
   useEffect(() => { captureReferralFromUrl(); }, [router.state.location.href]);
@@ -165,8 +166,10 @@ function RootComponent() {
       if (mounted && current === revision) { setUser(data.user); setLoading(false); }
     }
     void refresh();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED" && event !== "PASSWORD_RECOVERY") return;
+      if (event === "PASSWORD_RECOVERY") setRecoveryUserId(session?.user.id ?? null);
+      if (event === "SIGNED_OUT" || event === "SIGNED_IN") setRecoveryUserId((previous) => previous === session?.user.id ? previous : null);
       if (event === "SIGNED_OUT") { ++revision; setUser(null); setLoading(false); }
       else queueMicrotask(() => { void refresh(); });
       void router.invalidate();
@@ -177,7 +180,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AccountProvider user={user} loading={loading}>
+      <AccountProvider user={user} loading={loading} recoveryUserId={recoveryUserId} clearRecovery={() => setRecoveryUserId(null)}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <div className="flex min-h-screen flex-col">
         {publicLayout && <><SiteHeader /><InstallPromptBanner /></>}

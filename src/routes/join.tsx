@@ -676,7 +676,7 @@ function Join() {
           <Check className="h-8 w-8" />
         </div>
         <h1 className="mt-5 font-display text-3xl font-extrabold text-primary">{assisted ? `KYC saved for ${fullName}` : `Asante, ${v.firstName.trim()}! Your KYC is saved.`}</h1>
-        <p className="mt-3 text-muted-foreground">{assisted ? "After M-Pesa verifies the payment, BNAK will activate their membership and send a confirmation email to the applicant's address." : "Complete M-Pesa payment to activate your membership and receive your permanent member number."}</p>
+        <p className="mt-3 text-muted-foreground">{assisted ? "After M-Pesa verifies the payment, BNAK will activate their membership and email the applicant a link to set their password." : "Complete M-Pesa payment to activate your membership and receive your permanent member number."}</p>
         <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application reference</p>
         <p className="mt-1 font-mono text-2xl font-bold text-accent">{done}</p>
         <p className="mt-6 rounded-xl bg-secondary p-4 text-sm">

@@ -18,11 +18,18 @@ async function createShareCard(packageName: string) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("The browser could not prepare a share image.");
 
-  context.fillStyle = "#eaf5e8";
+  context.fillStyle = "#dceefd";
   context.fillRect(0, 0, 1080, 1080);
-  context.fillStyle = "#ffffff";
+  const blue = context.createLinearGradient(56, 56, 1024, 1024);
+  blue.addColorStop(0, "#0866a8");
+  blue.addColorStop(1, "#063864");
+  context.fillStyle = blue;
   context.beginPath();
   context.roundRect(56, 56, 968, 968, 48);
+  context.fill();
+  context.fillStyle = "#ffffff";
+  context.beginPath();
+  context.roundRect(308, 124, 464, 184, 24);
   context.fill();
   const logoWidth = 380;
   context.drawImage(
@@ -34,24 +41,24 @@ async function createShareCard(packageName: string) {
   );
 
   context.textAlign = "center";
-  context.fillStyle = "#0866a8";
+  context.fillStyle = "#ffffff";
   context.font = "bold 88px Georgia, serif";
   context.fillText("Congratulations!", 540, 488, 860);
-  context.fillStyle = "#245035";
+  context.fillStyle = "#e0f2ff";
   context.font = "40px sans-serif";
   context.fillText("Welcome to BNAK", 540, 570);
 
-  context.fillStyle = "#215638";
+  context.fillStyle = "#dceefd";
   context.beginPath();
   context.roundRect(150, 646, 780, 168, 28);
   context.fill();
-  context.fillStyle = "#ffffff";
+  context.fillStyle = "#063864";
   context.font = "28px sans-serif";
   context.fillText("MEMBERSHIP PACKAGE", 540, 708);
   context.font = "bold 54px sans-serif";
   context.fillText(packageName, 540, 773, 700);
 
-  context.fillStyle = "#245035";
+  context.fillStyle = "#e0f2ff";
   context.font = "32px sans-serif";
   context.fillText("Biashara Ndogo Association of Kenya", 540, 922, 860);
 

@@ -34,6 +34,7 @@ export default defineConfig(({ command }) => ({
               !url.pathname.startsWith("/api/") &&
               url.pathname !== "/admin" &&
               !url.pathname.startsWith("/admin/") &&
+              url.pathname !== "/reset-password" &&
               url.pathname !== "/auth/callback",
             handler: "NetworkFirst",
             options: {

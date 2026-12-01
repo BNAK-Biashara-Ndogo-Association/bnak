@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { BellRing, ClipboardList, Loader2, Lock, Pencil } from "lucide-react";
+import { ArrowRight, BellRing, ClipboardList, Loader2, Lock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -26,11 +26,12 @@ const tone: Record<MembershipStatus, string> = {
   EXPIRED: "bg-destructive text-destructive-foreground", PENDING_RENEWAL: "bg-primary text-primary-foreground", PENDING: "bg-secondary text-primary",
 };
 
-export function MemberMembershipPanel({ userId, profile }: { userId: string; profile: Profile | null }) {
+export function MemberMembershipPanel({ userId, profile, onContinueRegistration }: { userId: string; profile: Profile | null; onContinueRegistration?: (() => void | Promise<void>) | undefined }) {
   const navigate = useNavigate();
   const startPayment = useServerFn(startMembershipMpesaPayment);
   const startAddOn = useServerFn(startMembershipAddOnPayment);
   const [rows, setRows] = useState<Row[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [phones, setPhones] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
@@ -38,10 +39,17 @@ export function MemberMembershipPanel({ userId, profile }: { userId: string; pro
   const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("membership_applications")
-      .select("id,membership_type,status,payment_status,created_at,membership_expires_at,full_name,id_number,business_name,business_type,county,constituency,ward,estate,phone,email,is_coordinator,coordinator_expires_at,turnover_range")
-      .eq("user_id", userId).order("created_at", { ascending: false });
-    setRows(data ?? []);
+    setLoadState("loading");
+    try {
+      const { data, error } = await supabase.from("membership_applications")
+        .select("id,membership_type,status,payment_status,created_at,membership_expires_at,full_name,id_number,business_name,business_type,county,constituency,ward,estate,phone,email,is_coordinator,coordinator_expires_at,turnover_range")
+        .eq("user_id", userId).order("created_at", { ascending: false });
+      if (error) throw error;
+      setRows(data ?? []);
+      setLoadState("ready");
+    } catch {
+      setLoadState("failed");
+    }
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -65,7 +73,19 @@ export function MemberMembershipPanel({ userId, profile }: { userId: string; pro
     finally { setBusy(""); }
   }
 
-  if (!rows.length) return null;
+  if (!rows.length) {
+    if (loadState === "ready" && !onContinueRegistration) return null;
+    return <section className="rounded-2xl border bg-card p-5 sm:p-6" aria-labelledby="account-membership">
+      <h2 id="account-membership" className="font-display text-xl font-extrabold text-primary">My membership</h2>
+      {loadState === "loading" ? <p role="status" className="mt-2 text-sm text-muted-foreground">Checking your membership…</p> : loadState === "failed" ? <>
+        <p role="alert" className="mt-2 text-sm text-muted-foreground">Your membership details couldn’t load.</p>
+        <Button className="mt-4" variant="outline" onClick={() => void load()}>Try again</Button>
+      </> : <>
+        <p className="mt-2 max-w-lg text-sm text-muted-foreground">Complete your KYC and pay with M-Pesa to activate your membership.</p>
+        <Button size="lg" className="mt-4 w-full sm:w-fit" onClick={() => void onContinueRegistration?.()}>Continue registration <ArrowRight /></Button>
+      </>}
+    </section>;
+  }
   const current = rows.find((r) => r.payment_status === "recorded") ?? rows[0]!;
   const currentStatus = membershipStatus(current, session?.id === current.id);
   const unlocked = membershipBenefitsUnlocked(current) && current.status === "verified";

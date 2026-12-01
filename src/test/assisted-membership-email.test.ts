@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { from, getUserById, createUser, resend } = vi.hoisted(() => ({
-  from: vi.fn(), getUserById: vi.fn(), createUser: vi.fn(), resend: vi.fn(),
+const { from, getUserById, createUser, resetPasswordForEmail } = vi.hoisted(() => ({
+  from: vi.fn(), getUserById: vi.fn(), createUser: vi.fn(), resetPasswordForEmail: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from, auth: { admin: { getUserById, createUser } } },
 }));
-vi.mock("@/lib/site-forms.functions", () => ({ submissionsClient: () => ({ auth: { resend } }) }));
+vi.mock("@/lib/site-forms.functions", () => ({ submissionsClient: () => ({ auth: { resetPasswordForEmail } }) }));
 
 import { completePaidAssistedMembership } from "@/lib/assisted-membership.server";
 
@@ -28,12 +28,12 @@ function mockRecords(application: unknown, payment: unknown) {
   return update;
 }
 
-describe("confirmation email for assisted membership", () => {
+describe("password setup email for assisted membership", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     getUserById.mockResolvedValue({ data: { user: null } });
     createUser.mockResolvedValue({ data: { user: applicant }, error: null });
-    resend.mockResolvedValue({ error: null });
+    resetPasswordForEmail.mockResolvedValue({ error: null });
   });
 
   it("emails the applicant only after linking their paid registration", async () => {
@@ -41,22 +41,22 @@ describe("confirmation email for assisted membership", () => {
     await completePaidAssistedMembership(applicant.id);
     expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ id: applicant.id, email: applicant.email, email_confirm: false }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ user_id: applicant.id, payment_status: "recorded" }));
-    expect(update).toHaveBeenCalledBefore(resend);
-    expect(resend).toHaveBeenCalledWith({ type: "signup", email: applicant.email, options: { emailRedirectTo: "https://biasharandogo.com/auth" } });
+    expect(update).toHaveBeenCalledBefore(resetPasswordForEmail);
+    expect(resetPasswordForEmail).toHaveBeenCalledWith(applicant.email, { redirectTo: "https://biasharandogo.com/reset-password" });
   });
 
   it("requires a verified receipt before creating an account or emailing", async () => {
     mockRecords(paidApplication, null);
     await expect(completePaidAssistedMembership(applicant.id)).rejects.toThrow("verified membership payment");
     expect(createUser).not.toHaveBeenCalled();
-    expect(resend).not.toHaveBeenCalled();
+    expect(resetPasswordForEmail).not.toHaveBeenCalled();
   });
 
   it("skips an email already sent when a paid callback is repeated", async () => {
     mockRecords({ ...paidApplication, user_id: applicant.id }, { id: "payment-id" });
-    getUserById.mockResolvedValue({ data: { user: { ...applicant, confirmation_sent_at: "2026-12-01T00:00:00Z" } } });
+    getUserById.mockResolvedValue({ data: { user: { ...applicant, recovery_sent_at: "2026-12-01T00:00:00Z" } } });
     await completePaidAssistedMembership(applicant.id);
     expect(createUser).not.toHaveBeenCalled();
-    expect(resend).not.toHaveBeenCalled();
+    expect(resetPasswordForEmail).not.toHaveBeenCalled();
   });
 });

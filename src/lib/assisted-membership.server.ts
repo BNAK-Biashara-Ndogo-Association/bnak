@@ -98,13 +98,11 @@ export const completePaidAssistedMembership = createServerOnlyFn(async (applicat
     if (updateError) throw new Error("Payment received; membership activation needs retrying.");
   }
 
-  // Supabase records the confirmation send on the account for callback/status retries.
-  if (applicant.email_confirmed_at || applicant.confirmation_sent_at) return;
+  // Supabase records the recovery send on the account for callback/status retries.
+  if (applicant.email_confirmed_at || applicant.recovery_sent_at) return;
   const { submissionsClient } = await import("@/lib/site-forms.functions");
-  const { error: emailError } = await submissionsClient().auth.resend({
-    type: "signup",
-    email: applicantEmail,
-    options: { emailRedirectTo: new URL("/auth", MPESA_CALLBACK_ORIGIN).href },
+  const { error: emailError } = await submissionsClient().auth.resetPasswordForEmail(applicantEmail, {
+    redirectTo: new URL("/reset-password", MPESA_CALLBACK_ORIGIN).href,
   });
-  if (emailError) throw new Error("Applicant confirmation email could not be sent.");
+  if (emailError) throw new Error("Applicant password setup email could not be sent.");
 });
