@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Info, Loader2, Trash2 } from "lucide-react";
@@ -48,6 +48,7 @@ const EAC_STEPS = ["About you", "Business in Kenya", "Documents & package"];
 export const EAC_DISCLAIMER = "BNAK provides documentation and registration assistance only. We do not issue government documents and cannot guarantee that any government office will issue a passport, ID, permit, certificate or other document.";
 
 function EacPage() {
+  const navigate = useNavigate();
   const submit = useServerFn(submitEacApplication);
   const pay = useServerFn(startEacMpesaPayment);
   const search = Route.useSearch();
@@ -115,14 +116,11 @@ function EacPage() {
     saveDraft(user.id, { kind: "eac", applicationId: submissionId.current, package: chosen ?? search.package ?? null, country: form["country"] ?? "", step, form, docs, missing, savedAt: Date.now() });
   }, [user?.id, restoredOwner, form, docs, missing, step, chosen, draftChoicePending, choosingPackage]);
 
-  function startFresh() {
-    if (!window.confirm("Discard your saved EAC draft and start fresh with the same package? Existing applications and payments are kept.")) return;
-    if (user) clearDraft("eac", user.id);
+  function discardRegistration() {
+    if (busy || !window.confirm("Discard this registration and go home? Your draft will be cleared. Existing applications and payments are kept.")) return;
     awaitingFreshInput.current = true;
-    setChosen(selected);
-    setForm({ branches: "1", idType: "Passport", country: form["country"] ?? "", fullName: typeof user?.user_metadata["full_name"] === "string" ? user.user_metadata["full_name"] : "", phone: typeof user?.user_metadata["phone"] === "string" ? user.user_metadata["phone"] : "", email: user?.email ?? "" });
-    setDocs([]); setMissing(false); setAgree(false); setStep(0); setError("");
-    submissionId.current = crypto.randomUUID(); setSavedRegistration(null); setDraftChoicePending(false); setChoosingPackage(false);
+    if (user) clearDraft("eac", user.id);
+    void navigate({ to: "/", replace: true });
   }
 
   function nextStep() {
@@ -179,7 +177,7 @@ function EacPage() {
 
   if (draftChoicePending && !choosingPackage && savedRegistration) return <SavedRegistrationChoice
     packageName={eacPackage(savedRegistration.package ?? selected)?.name ?? "EAC support"} step={savedRegistration.step}
-    onContinue={() => setDraftChoicePending(false)} onFresh={startFresh} onSwitch={() => setChoosingPackage(true)} />;
+    onContinue={() => setDraftChoicePending(false)} onDiscard={discardRegistration} onSwitch={() => setChoosingPackage(true)} />;
   if (choosingPackage) return <section className="mx-auto grid max-w-3xl gap-4 px-5 py-10">
     <h1 className="font-display text-2xl font-bold text-primary">Choose your EAC package</h1>
     {EAC_PACKAGES.map((p) => <Button key={p.id} variant="outline" className="h-auto min-h-14 whitespace-normal" onClick={() => { setChosen(p.id); setChoosingPackage(false); setDraftChoicePending(false); }}>{p.name} · KSh {p.amount.toLocaleString("en-KE")}</Button>)}
@@ -271,7 +269,7 @@ function EacPage() {
       </> : null}
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={() => setChoosingPackage(true)}>Change package</Button><Button type="button" variant="ghost" onClick={startFresh}>Start again — same package</Button></div>
+      <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={() => setChoosingPackage(true)}>Change package</Button><Button type="button" variant="ghost" disabled={busy} onClick={discardRegistration}>Discard draft &amp; go home</Button></div>
       <div className="flex gap-3">
         {step > 0 ? <Button type="button" variant="outline" className="h-12" onClick={() => { setError(""); setStep((current) => current - 1); }}><ChevronLeft /> Back</Button> : null}
         {step < 2 ? <Button type="button" size="lg" className="h-12 flex-1" onClick={nextStep}>Continue <ChevronRight /></Button> : <Button type="submit" size="lg" className="h-14 flex-1" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null} Submit EAC application</Button>}

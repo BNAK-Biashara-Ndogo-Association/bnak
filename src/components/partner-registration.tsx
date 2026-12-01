@@ -1,6 +1,6 @@
 import { useStepHistory } from "@/hooks/use-step-history";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Download, Loader2, Store } from "lucide-react";
@@ -22,6 +22,7 @@ const EMPTY_COMMISSION = { products: "", customers: "", location: "", type: "per
 const input = "w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
 export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier | undefined } = {}) {
+  const navigate = useNavigate();
   const { user, loading } = useAccount();
   const qc = useQueryClient();
   const list = useServerFn(getMyPartnerApplications);
@@ -68,18 +69,15 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
   const pay = useServerFn(startPartnerPayment);
 
   const selected = PARTNERSHIP_FEES.find((f) => f.id === tier);
-  function startFresh() {
-    if (!window.confirm("Discard your saved partner draft and start fresh with the same package? Existing registrations and payments are kept.")) return;
+  function discardRegistration() {
+    if (busy || !window.confirm("Discard this registration and go home? Your draft will be cleared. Existing applications and payments are kept.")) return;
     localStorage.removeItem(PARTNER_DRAFT_KEY);
-    setPackageSelected(false);
-    setCommissionRequested(false); setCommission({ ...EMPTY_COMMISSION });
-    setForm(EMPTY_PARTNER); setAreaDescription(""); setApplicationId(crypto.randomUUID());
-    setCurrent(null); setSession(null); setErrors({}); setMessage("");
-    setTier(tier ?? savedTier); setDraftChoicePending(false);
+    setTier(null);
+    void navigate({ to: "/", replace: true });
   }
   if (loading) return <p className="mt-5 text-sm text-muted-foreground">Loading…</p>;
   if (draftChoicePending && selected) return <SavedRegistrationChoice packageName={partnerTierName(savedTier ?? tier ?? "county")}
-    onContinue={() => { setTier(savedTier); setDraftChoicePending(false); }} onFresh={startFresh}
+    onContinue={() => { setTier(savedTier); setDraftChoicePending(false); }} onDiscard={discardRegistration}
     onSwitch={() => setTier(null)} />;
   if (!selected) return <div className="mt-5 grid gap-3">
     {apps.data?.filter((a) => a.payment_status === "paid").slice(0, 1).map((a) => <PaidPartner key={a.id} app={a} />)}
@@ -179,7 +177,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
         </fieldset>
         <p className="text-sm text-muted-foreground">Commission, sales verification and payment terms are set on each BNAK KAZI listing, not here.</p>
         <p className="text-sm text-muted-foreground">No document uploads needed.</p>
-        <Button type="button" variant="ghost" disabled={busy} onClick={startFresh}>Start again — same package</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={discardRegistration}>Discard draft &amp; go home</Button>
         {message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null}
         <Button type="submit" size="lg" className="h-12" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Continue to payment</Button>
       </form>

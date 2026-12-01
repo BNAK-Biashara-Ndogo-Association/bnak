@@ -360,8 +360,8 @@ function Join() {
     await navigate({ to: "/member/welcome", search: assisted && applicationId ? { application: applicationId } : {} });
   }
 
-  async function startAgain() {
-    if (!window.confirm("Start again? Your saved answers on this device and account will be cleared. Existing applications and payments are kept.")) return;
+  async function discardRegistration() {
+    if (busy || !window.confirm("Discard this registration and go home? Your draft will be cleared. Existing applications and payments are kept.")) return;
     setBusy(true);
     restored.current = false;
     const previousDraft = draftRef.current;
@@ -382,16 +382,8 @@ function Join() {
       }
       clearDraft("kenya", draftOwner);
     }
-    const fresh: Values = { ...EMPTY, membershipType: draftChoicePending && search.tier === start ? start : v.membershipType };
-    setFreshValues(fresh);
-    setV(fresh);
-    setSaveStatus("idle");
-    restored.current = true;
-    setMathQuestion(createMathQuestion());
-    setMathAnswer("");
-    setErrors({}); setStep(0); setApplicationId(crypto.randomUUID()); setSavedKenya(null);
-    setDone(null); setPaymentSession(null); setPaymentNotice("");
-    setDraftChoicePending(false); setChoosing(false); setBusy(false);
+    if (!assisted) sessionStorage.removeItem("bnak-membership-category");
+    await navigate({ to: "/", replace: true });
   }
 
   function continueSaved() {
@@ -549,7 +541,7 @@ function Join() {
   const displayedStep = assisted && step === 2 && !v.assistedPackagePending ? 3 : step;
   if (draftChoicePending && !choosing && savedKenya) return <SavedRegistrationChoice
     packageName={getMembershipTier(savedKenya.tier)?.name ?? savedKenya.tier} step={displayedStep} totalSteps={assisted ? ASSISTED_STEPS.length : STEPS.length} busy={busy}
-    onContinue={continueSaved} onFresh={() => void startAgain()} {...(!assisted ? { onSwitch: () => setChoosing(true) } : {})}
+    onContinue={continueSaved} onDiscard={() => void discardRegistration()} {...(!assisted ? { onSwitch: () => setChoosing(true) } : {})}
   />;
   if (choosing) return <>
     <PageHeader eyebrow="Join BNAK" title="Choose your membership" intro="Tap the package that fits your business to start your account and KYC registration." />
@@ -923,7 +915,7 @@ function Join() {
           ) : null}
 
           <div className="mt-6 flex justify-end">
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void startAgain()} className="text-muted-foreground">Start again</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void discardRegistration()} className="text-muted-foreground">Discard draft &amp; go home</Button>
           </div>
           <div className="mt-2 flex gap-3">
             {step > 0 ? (
