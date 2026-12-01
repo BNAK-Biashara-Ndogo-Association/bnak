@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
+import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleRegistrationTarget } from "@/lib/google-auth-return";
 import { useEffect, useState, type FormEvent } from "react";
@@ -22,6 +23,7 @@ import { MemberMembershipPanel } from "@/components/member-membership";
 import type { Tables } from "@/integrations/supabase/types";
 import { getMembershipTier } from "@/lib/site-data";
 import { EAC_COUNTRIES, EAC_PACKAGES } from "@/lib/eac-rules";
+import { getMembershipWelcome } from "@/lib/registration.functions";
 
 type LoanSummary = Pick<Tables<"loan_applications">, "id" | "application_reference" | "amount" | "status" | "created_at">;
 
@@ -54,6 +56,7 @@ const statusLabel = (status: string) => status.replaceAll("_", " ").replace(/\b\
 function Account() {
   const { user, loading } = useAccount();
   const navigate = useNavigate();
+  const loadMembershipWelcome = useServerFn(getMembershipWelcome);
   const { tier, who, eac, eacCountry, assist, partner, kazi } = Route.useSearch();
   const queryClient = useQueryClient();
   const assisting = assist === "1" || who === "other";
@@ -101,6 +104,15 @@ function Account() {
       return;
     }
     await navigate({ to: "/join", search: { ...(tier ? { tier } : {}), ...(assisting ? { who: "other" as const } : {}) } });
+  }
+
+  async function continueAfterSignIn() {
+    if (!hasRegistrationTarget) return;
+    if (tier && !assisting && !eac && !partner && !kazi) {
+      const membership = await loadMembershipWelcome({ data: {} });
+      if (membership.found) return;
+    }
+    await goToRegistration();
   }
 
   function emailReturnUrl() {
@@ -158,7 +170,7 @@ function Account() {
           if (!/^\d{6,8}$/.test(token)) throw new Error("Enter the code from your email");
           const { error: codeError } = await supabase.auth.verifyOtp({ email: values.email, token, type: "email" });
           if (codeError) throw codeError;
-          if (hasRegistrationTarget) await goToRegistration();
+          await continueAfterSignIn();
         }
       } else if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(values.email, { redirectTo: `${window.location.origin}/reset-password` });
@@ -167,7 +179,7 @@ function Account() {
       } else {
         const { error: signinError } = await supabase.auth.signInWithPassword({ email: values.email, password: values.password });
         if (signinError) throw signinError;
-        if (hasRegistrationTarget) await goToRegistration();
+        await continueAfterSignIn();
       }
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Please try again"); }
     finally { setBusy(false); }

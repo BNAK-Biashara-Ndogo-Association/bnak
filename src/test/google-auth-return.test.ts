@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { googleRegistrationTarget, safeGoogleReturn } from "@/lib/google-auth-return";
+import { googleRegistrationTarget, googleReturnAfterSignIn, safeGoogleReturn } from "@/lib/google-auth-return";
 
 describe("Google registration return", () => {
   it("retains Startup SME after signing in or creating an account", () => {
@@ -30,6 +30,16 @@ describe("Google registration return", () => {
   it("returns regular sign-ins to their account without carrying query parameters", () => {
     expect(safeGoogleReturn("/auth")).toBe("/auth");
     expect(safeGoogleReturn("/auth?next=https://example.com")).toBe("/auth");
+  });
+  it("takes active members to their account instead of an unfinished self-registration", () => {
+    expect(googleReturnAfterSignIn("/join?tier=micro&who=self", true)).toBe("/auth?tier=micro&who=self");
+    expect(googleReturnAfterSignIn("/join", true)).toBe("/auth");
+    expect(googleReturnAfterSignIn("/join?tier=micro&who=self", false)).toBe("/join?tier=micro&who=self");
+  });
+  it("keeps assisted and non-membership Google destinations unchanged for active members", () => {
+    expect(googleReturnAfterSignIn("/join?tier=micro&who=other", true)).toBe("/join?tier=micro&who=other");
+    expect(googleReturnAfterSignIn("/partners?tier=county#register", true)).toBe("/partners?tier=county#register");
+    expect(googleReturnAfterSignIn("/kazi", true)).toBe("/kazi");
   });
   it("rejects external and unknown return destinations", () => {
     for (const path of ["https://example.org", "//example.org", "/admin/operations", "/\\example.org", null]) expect(safeGoogleReturn(path)).toBe("/join");

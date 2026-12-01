@@ -32,3 +32,16 @@ export function safeGoogleReturn(value: string | null) {
   if (url.pathname === "/member/eac") return googleRegistrationTarget({ eac: url.searchParams.get("package") ?? undefined, eacCountry: url.searchParams.get("country") ?? undefined });
   return "/join";
 }
+
+export function googleReturnAfterSignIn(value: string | null, hasActiveMembership: boolean) {
+  const destination = safeGoogleReturn(value);
+  if (!hasActiveMembership) return destination;
+
+  const url = new URL(destination, "https://bnak.invalid");
+  if (url.pathname !== "/join" || url.searchParams.get("who") === "other") return destination;
+  const params = new URLSearchParams();
+  const tier = url.searchParams.get("tier");
+  if (tier) params.set("tier", tier);
+  if (url.searchParams.get("who")) params.set("who", "self");
+  return params.size ? `/auth?${params}` : "/auth";
+}
