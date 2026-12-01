@@ -4,6 +4,10 @@ import { MEMBERSHIP_TIERS, JOIN_MEMBERSHIP_TIERS, COORDINATOR_TIER, getMembershi
 import { businessRegistrationSchema } from "@/lib/form-rules";
 
 describe("Requested membership rules", () => {
+  it("prices Gen Z Business at KSh 100 and requires no registration certificate", () => {
+    expect(getMembershipTier("genz")).toMatchObject({ name: "Gen Z Business", amount: 100, price: "KSh 100" });
+    expect(businessRegistrationSchema.safeParse({ turnoverRange: "Below KSh 50,000", membershipType: "genz" }).success).toBe(true);
+  });
   it("charges Micro Business KSh 350", () => { expect(MEMBERSHIP_TIERS.find((t) => t.id === "micro")?.amount).toBe(350); });
   it("charges SME KSh 700", () => { expect(MEMBERSHIP_TIERS.find((t) => t.id === "sme")?.amount).toBe(700); });
   it("charges Startup SME KSh 1000", () => { expect(getMembershipTier("startup")?.amount).toBe(1000); });
@@ -11,8 +15,8 @@ describe("Requested membership rules", () => {
   it("charges Enterprise SME KSh 5000", () => { expect(MEMBERSHIP_TIERS.find((t) => t.id === "enterprise")?.amount).toBe(5000); });
   it("retains Grassroots Coordinator", () => { expect(COORDINATOR_TIER.id).toBe("coordinator"); expect(COORDINATOR_TIER.amount).toBe(500); });
   it("offers the updated categories to new sign-ups", () => {
-    expect(JOIN_MEMBERSHIP_TIERS.map((t) => t.id)).toEqual(["micro", "farmers", "coordinator", "sme", "startup", "growth"]);
-    expect(JOIN_MEMBERSHIP_TIERS.map((t) => t.amount)).toEqual([350, 500, 500, 700, 1000, 1000]);
+    expect(JOIN_MEMBERSHIP_TIERS.map((t) => t.id)).toEqual(["genz", "micro", "farmers", "coordinator", "sme", "startup", "growth"]);
+    expect(JOIN_MEMBERSHIP_TIERS.map((t) => t.amount)).toEqual([100, 350, 500, 500, 700, 1000, 1000]);
   });
   it("keeps Enterprise SME hidden from new sign-ups", () => {
     const ids: string[] = JOIN_MEMBERSHIP_TIERS.map((t) => t.id);

@@ -69,7 +69,12 @@ function EacPage() {
   const [phones, setPhones] = useState<Record<string, string>>({});
   const [payBusy, setPayBusy] = useState("");
   const submissionId = useRef<string>(crypto.randomUUID());
-  const set = (key: string) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const awaitingFreshInput = useRef(false);
+  function updateField(key: string, value: string) {
+    awaitingFreshInput.current = false;
+    setForm((f) => ({ ...f, [key]: value }));
+  }
+  const set = (key: string) => (e: { target: { value: string } }) => updateField(key, e.target.value);
   const recommended = recommendEacPackage({ businessType: form["businessType"] ?? "", branches: Number(form["branches"]) || 1 });
   const selected = chosen ?? recommended;
   const selectedPackage = eacPackage(selected);
@@ -94,6 +99,7 @@ function EacPage() {
   useEffect(() => {
     restored.current = false;
     const draft = user ? loadDraft("eac", user.id) : null;
+    awaitingFreshInput.current = !draft;
     if (draft) {
       submissionId.current = draft.applicationId ?? crypto.randomUUID();
       setForm((current) => ({ ...current, ...draft.form, country: draft.country }));
@@ -105,13 +111,14 @@ function EacPage() {
     restored.current = true;
   }, [user?.id, search.package, search.country]);
   useEffect(() => {
-    if (!user || !canAutosaveDraft(user.id, restoredOwner, draftChoicePending || choosingPackage) || !restored.current || busy) return;
+    if (!user || !canAutosaveDraft(user.id, restoredOwner, draftChoicePending || choosingPackage) || !restored.current || busy || awaitingFreshInput.current) return;
     saveDraft(user.id, { kind: "eac", applicationId: submissionId.current, package: chosen ?? search.package ?? null, country: form["country"] ?? "", step, form, docs, missing, savedAt: Date.now() });
   }, [user?.id, restoredOwner, form, docs, missing, step, chosen, draftChoicePending, choosingPackage]);
 
   function startFresh() {
     if (!window.confirm("Discard your saved EAC draft and start fresh with the same package? Existing applications and payments are kept.")) return;
     if (user) clearDraft("eac", user.id);
+    awaitingFreshInput.current = true;
     setChosen(selected);
     setForm({ branches: "1", idType: "Passport", country: form["country"] ?? "", fullName: typeof user?.user_metadata["full_name"] === "string" ? user.user_metadata["full_name"] : "", phone: typeof user?.user_metadata["phone"] === "string" ? user.user_metadata["phone"] : "", email: user?.email ?? "" });
     setDocs([]); setMissing(false); setAgree(false); setStep(0); setError("");
@@ -221,7 +228,7 @@ function EacPage() {
         </div> : <label className="font-semibold sm:col-span-2">Country *<select className={inputClass} value={form["country"] ?? ""} onChange={set("country")}><option value="">Choose…</option>{EAC_COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></label>}
         <label className="font-semibold">Region / Province / District *<input className={inputClass} value={form["region"] ?? ""} onChange={set("region")} /></label>
         <label className="font-semibold">Town *<input className={inputClass} value={form["town"] ?? ""} onChange={set("town")} /></label>
-        <label className="flex items-start gap-3 rounded-lg bg-secondary p-3 font-semibold sm:col-span-2"><input type="checkbox" className="mt-1 h-5 w-5" checked={form["citizenConfirmed"] === "yes"} onChange={(e) => setForm((f) => ({ ...f, citizenConfirmed: e.target.checked ? "yes" : "" }))} />I confirm I am a citizen of {form["country"] || "the selected country"}. You can only register from your own country.</label>
+        <label className="flex items-start gap-3 rounded-lg bg-secondary p-3 font-semibold sm:col-span-2"><input type="checkbox" className="mt-1 h-5 w-5" checked={form["citizenConfirmed"] === "yes"} onChange={(e) => updateField("citizenConfirmed", e.target.checked ? "yes" : "")} />I confirm I am a citizen of {form["country"] || "the selected country"}. You can only register from your own country.</label>
         <label className="font-semibold">Full name *<input className={inputClass} autoComplete="name" value={form["fullName"] ?? ""} onChange={set("fullName")} /></label>
         <label className="font-semibold">Phone *<input type="tel" autoComplete="tel" className={inputClass} value={form["phone"] ?? ""} onChange={set("phone")} /></label>
         <label className="font-semibold">Account email *<input type="email" readOnly={!!user?.email} className={`${inputClass} ${user?.email ? "bg-secondary" : ""}`} value={form["email"] ?? ""} onChange={set("email")} /></label>

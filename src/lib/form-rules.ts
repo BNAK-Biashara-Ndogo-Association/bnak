@@ -15,7 +15,7 @@ export function isKenyanPhone(value: string): boolean {
   return KENYA_PHONE.test(normalizePhone(value));
 }
 
-export const MEMBERSHIP_TYPES = ["micro", "farmers", "sme", "startup", "growth", "enterprise", "coordinator"] as const;
+export const MEMBERSHIP_TYPES = ["genz", "micro", "farmers", "sme", "startup", "growth", "enterprise", "coordinator"] as const;
 export const ID_TYPES = ["National ID", "Passport", "Alien ID"] as const;
 
 export const GENDER_OPTIONS = ["Female", "Male"] as const;
@@ -54,7 +54,7 @@ export const stepBusinessSchema = z.object({
   county: z.string().trim().min(2, "Choose your county").max(60),
   constituency: z.string().trim().min(2, "Enter your constituency").max(80),
   ward: z.string().trim().min(2, "Enter your ward").max(80),
-  estate: z.string().trim().min(2, "Enter your estate, village or market").max(80),
+  estate: z.string().trim().max(80).refine((value) => value.length !== 1, "Enter at least 2 characters for your estate, village or market").optional(),
   interests: z.array(z.string().max(40)).max(20).optional(),
 });
 

@@ -26,11 +26,12 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
   const qc = useQueryClient();
   const list = useServerFn(getMyPartnerApplications);
   const apps = useQuery({ queryKey: ["partner-applications", user?.id], queryFn: () => list(), enabled: !!user });
-  const [form, setForm] = useState({ ...EMPTY_PARTNER });
+  const [form, setForm] = useState(EMPTY_PARTNER);
   const [commissionRequested, setCommissionRequested] = useState(false);
   const [commission, setCommission] = useState({ ...EMPTY_COMMISSION });
   const [areaDescription, setAreaDescription] = useState("");
   const [tier, setTier] = useState<PartnerTier | null>(initialTier ?? null);
+  const [packageSelected, setPackageSelected] = useState(false);
   const setTierStep = useCallback((n: number) => setTier(n === 1 ? "county" : n === 2 ? "national" : null), []);
   useStepHistory(tier === "county" ? 1 : tier === "national" ? 2 : 0, setTierStep, "bnakPartnerStep");
   const [applicationId, setApplicationId] = useState<string>(() => crypto.randomUUID());
@@ -55,8 +56,8 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
     setRestored(true);
   }, []);
   useEffect(() => {
-    if (restored && !draftChoicePending && tier) localStorage.setItem(PARTNER_DRAFT_KEY, JSON.stringify({ form, areaDescription, tier, applicationId, commissionRequested, commission }));
-  }, [restored, form, areaDescription, tier, applicationId, draftChoicePending, commissionRequested, commission]);
+    if (restored && !draftChoicePending && tier && (packageSelected || form !== EMPTY_PARTNER || areaDescription || commissionRequested)) localStorage.setItem(PARTNER_DRAFT_KEY, JSON.stringify({ form, areaDescription, tier, applicationId, commissionRequested, commission }));
+  }, [restored, form, areaDescription, tier, applicationId, draftChoicePending, commissionRequested, commission, packageSelected]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -70,8 +71,9 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
   function startFresh() {
     if (!window.confirm("Discard your saved partner draft and start fresh with the same package? Existing registrations and payments are kept.")) return;
     localStorage.removeItem(PARTNER_DRAFT_KEY);
+    setPackageSelected(false);
     setCommissionRequested(false); setCommission({ ...EMPTY_COMMISSION });
-    setForm({ ...EMPTY_PARTNER }); setAreaDescription(""); setApplicationId(crypto.randomUUID());
+    setForm(EMPTY_PARTNER); setAreaDescription(""); setApplicationId(crypto.randomUUID());
     setCurrent(null); setSession(null); setErrors({}); setMessage("");
     setTier(tier ?? savedTier); setDraftChoicePending(false);
   }
@@ -83,7 +85,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
     {apps.data?.filter((a) => a.payment_status === "paid").slice(0, 1).map((a) => <PaidPartner key={a.id} app={a} />)}
     <p className="font-semibold">Choose your partner package</p>
     {draftChoicePending ? <Button variant="outline" onClick={() => { setTier(savedTier); setDraftChoicePending(false); }}>Continue saved registration</Button> : null}
-    <div className="grid gap-3 sm:grid-cols-2">{PARTNERSHIP_FEES.map((f) => <Button key={f.id} type="button" variant="outline" onClick={() => { setTier(f.id); setDraftChoicePending(false); }} aria-label={`Select ${f.name}, ${f.price}`} className="h-auto min-h-32 flex-col items-start whitespace-normal rounded-2xl border-2 bg-card p-5 text-left hover:border-primary/50">
+    <div className="grid gap-3 sm:grid-cols-2">{PARTNERSHIP_FEES.map((f) => <Button key={f.id} type="button" variant="outline" onClick={() => { setTier(f.id); setPackageSelected(true); setDraftChoicePending(false); }} aria-label={`Select ${f.name}, ${f.price}`} className="h-auto min-h-32 flex-col items-start whitespace-normal rounded-2xl border-2 bg-card p-5 text-left hover:border-primary/50">
       <span className="font-display text-lg font-bold text-primary">{f.name}</span><span className="text-xl font-bold text-accent">{f.price}</span><span className="text-sm font-normal text-muted-foreground">{f.note}</span>
     </Button>)}</div>
   </div>;

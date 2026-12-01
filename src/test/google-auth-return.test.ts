@@ -15,6 +15,11 @@ describe("Google registration return", () => {
     expect(safeGoogleReturn(destination)).toBe(destination);
     expect(safeGoogleReturn("/join?who=other")).toBe("/join?who=other");
   });
+  it.each(["self", "other"] as const)("retains Gen Z Business for %s registration", (who) => {
+    const destination = `/join?tier=genz&who=${who}`;
+    expect(googleRegistrationTarget({ tier: "genz", who })).toBe(destination);
+    expect(safeGoogleReturn(destination)).toBe(destination);
+  });
   it("retains an EAC package and citizenship", () => {
     expect(safeGoogleReturn("/member/eac?package=basic&country=Uganda")).toBe("/member/eac?package=basic&country=Uganda");
   });

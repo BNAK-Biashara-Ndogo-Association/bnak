@@ -25,6 +25,13 @@ const VALID = {
 };
 
 describe("Membership application rules", () => {
+  it("accepts an omitted or blank estate, village or market", () => {
+    for (const estate of [undefined, "", "   "]) {
+      expect(validateMembership({ ...VALID, estate }).ok).toBe(true);
+    }
+    expect(validateMembership({ ...VALID, estate: "A" }).errors["estate"]).toBeTruthy();
+    expect(validateMembership({ ...VALID, estate: " Ruring'u " }).data?.estate).toBe("Ruring'u");
+  });
   it("collects business KYC before applying assisted package requirements", () => {
     const coordinator = { ...VALID, membershipType: "coordinator" };
     expect(businessKycSchema.safeParse(coordinator).success).toBe(true);

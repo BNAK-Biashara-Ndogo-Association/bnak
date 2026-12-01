@@ -118,6 +118,7 @@ export const PARTNERSHIP_FEES = [
 export const FEE_LABEL = "One-time Program Onboarding & Platform Support Fee";
 
 export const MEMBERSHIP_TIERS = [
+  { id: "genz" as const, name: "Gen Z Business", amount: 100, price: "KSh 100", note: "For Gen Z entrepreneurs starting or running a small business", perks: ["Member profile", "Opportunity alerts", "BNAK updates", "Member community"] },
   { id: "micro" as const, name: "Micro Business", amount: 350, price: "KSh 350", note: "Mama mboga, kiosks, boda boda operators, small traders, artisans and home-based businesses", perks: ["Member profile", "Opportunity alerts", "BNAK updates", "Member community"] },
   { id: "farmers" as const, name: "Farmers", amount: 500, price: "KSh 500", note: "Dedicated category for farmers and agribusinesses", perks: ["All Micro benefits", "Agribusiness opportunity alerts", "Farmer training & networking", "Market linkage updates"] },
   { id: "sme" as const, name: "SME", amount: 700, price: "KSh 700", note: "Single-location businesses such as shops, salons, restaurants, chemists and boutiques", perks: ["All Micro benefits", "Business visibility", "Training & networking", "Targeted opportunity alerts"] },

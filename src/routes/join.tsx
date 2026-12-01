@@ -204,7 +204,8 @@ function Join() {
   const [paymentSession, setPaymentSession] = useState<MpesaPaymentSession | null>(null);
   const [paymentNotice, setPaymentNotice] = useState("");
   const [applicationId, setApplicationId] = useState("");
-  const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "restored" | "offline">("saved");
+  const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "restored" | "offline" | "idle">("saved");
+  const [freshValues, setFreshValues] = useState<Values | null>(null);
   const [savedKenya, setSavedKenya] = useState<KenyaDraft | null>(null);
   const [draftChoicePending, setDraftChoicePending] = useState(false);
   const [savedEac, setSavedEac] = useState<EacDraft | null>(null);
@@ -256,6 +257,7 @@ function Join() {
       const draft = remote && (!local || remote.savedAt >= local.savedAt) ? remote : local;
       const validDraft = draft && getMembershipTier(draft.tier) ? draft : null;
       if (user && validDraft) {
+        setFreshValues(null);
         const draftValues = { ...validDraft.values };
         delete draftValues["referralInput"];
         delete draftValues["referredByMember"];
@@ -273,11 +275,12 @@ function Join() {
         setChoosing(false);
         setSaveStatus("restored");
       } else {
+        setFreshValues(accountValues);
         setV(accountValues);
         setStep(0);
         setApplicationId(crypto.randomUUID());
         setChoosing(!assisted && !fromLink);
-        if (!remote) setSaveStatus("saved");
+        setSaveStatus("idle");
       }
       setSavedKenya(validDraft);
       setDraftChoicePending(!!validDraft);
@@ -287,7 +290,7 @@ function Join() {
     return () => { current = false; };
   }, [user?.id, assisted]);
   useEffect(() => {
-    if (!user || !applicationId || choosing || done || draftChoicePending || !restored.current) return;
+    if (!user || !applicationId || choosing || done || draftChoicePending || v === freshValues || !restored.current) return;
     const snapshot: KenyaDraft = { kind: "kenya", applicationId, tier: v.membershipType, step, values: { ...v }, savedAt: Date.now() };
     draftRef.current = snapshot;
     saveDraft(draftOwner, snapshot);
@@ -295,7 +298,7 @@ function Join() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void flushDraft(), 500);
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
-  }, [user?.id, applicationId, v, step, choosing, done, who, draftChoicePending]);
+  }, [user?.id, applicationId, v, step, choosing, done, who, draftChoicePending, freshValues]);
   useEffect(() => {
     const flush = () => { if (document.visibilityState === "hidden") void flushDraft(); };
     document.addEventListener("visibilitychange", flush);
@@ -324,7 +327,7 @@ function Join() {
       if (draftRef.current === snapshot) setSaveStatus("offline");
     } finally {
       savingDraft.current = false;
-      if (draftRef.current !== snapshot) {
+      if (draftRef.current && draftRef.current !== snapshot) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(() => void flushDraft(), 100);
       }
@@ -332,7 +335,7 @@ function Join() {
   }
 
   function saveStep(nextStep: number, values = v) {
-    if (!user || !applicationId) return;
+    if (!user || !applicationId || (values === freshValues && nextStep <= step) || !restored.current) return;
     draftRef.current = { kind: "kenya", applicationId, tier: values.membershipType, step: nextStep, values: { ...values }, savedAt: Date.now() };
     saveDraft(draftOwner, draftRef.current);
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -352,17 +355,30 @@ function Join() {
   async function startAgain() {
     if (!window.confirm("Start again? Your saved answers on this device and account will be cleared. Existing applications and payments are kept.")) return;
     setBusy(true);
+    restored.current = false;
+    const previousDraft = draftRef.current;
+    draftRef.current = null;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     // Wait for an in-flight autosave before deleting, so it cannot recreate the old draft.
     while (savingDraft.current) await new Promise((resolve) => setTimeout(resolve, 50));
-    draftRef.current = null;
     if (user) {
-      try { await (assisted ? clearAssistedDraft() : clearRemoteDraft()); }
-      catch { setBusy(false); toast.error("Your saved draft could not be discarded. Please try again."); return; }
+      try {
+        const result = await (assisted ? clearAssistedDraft() : clearRemoteDraft());
+        if (!result.ok) throw new Error("Draft deletion failed");
+      } catch {
+        restored.current = true;
+        draftRef.current = previousDraft;
+        setBusy(false);
+        toast.error("Your saved draft could not be discarded. Please try again.");
+        return;
+      }
       clearDraft("kenya", draftOwner);
     }
-    draftRef.current = null;
-    setV({ ...EMPTY, membershipType: draftChoicePending && search.tier === start ? start : v.membershipType, fullName: !assisted && typeof user?.user_metadata["full_name"] === "string" ? user.user_metadata["full_name"] : "", phone: !assisted && typeof user?.user_metadata["phone"] === "string" ? user.user_metadata["phone"] : "", email: assisted ? "" : user?.email ?? "" });
+    const fresh: Values = { ...EMPTY, membershipType: draftChoicePending && search.tier === start ? start : v.membershipType, fullName: !assisted && typeof user?.user_metadata["full_name"] === "string" ? user.user_metadata["full_name"] : "", phone: !assisted && typeof user?.user_metadata["phone"] === "string" ? user.user_metadata["phone"] : "", email: assisted ? "" : user?.email ?? "" };
+    setFreshValues(fresh);
+    setV(fresh);
+    setSaveStatus("idle");
+    restored.current = true;
     setMathQuestion(createMathQuestion());
     setMathAnswer("");
     setErrors({}); setStep(0); setApplicationId(crypto.randomUUID()); setSavedKenya(null);
@@ -658,9 +674,9 @@ function Join() {
           <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="h-5 w-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</p><p className="font-semibold text-primary">{tier?.name} · {tier?.price}</p></div></div>
           <Button variant="link" onClick={() => setChoosing(true)}>Change Package</Button>
         </div> : null}
-        <p role="status" aria-live="polite" className="mb-3 text-right text-xs font-medium text-muted-foreground">
+        {saveStatus !== "idle" && <p role="status" aria-live="polite" className="mb-3 text-right text-xs font-medium text-muted-foreground">
           {saveStatus === "saving" ? "Saving your KYC…" : saveStatus === "restored" ? "Saved KYC restored — continue where you stopped." : saveStatus === "offline" ? "Saved on this device; account sync will retry." : "KYC saved to your account"}
-        </p>
+        </p>}
         <div className="mb-3 h-2 overflow-hidden rounded-full bg-secondary">
           <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${((displayedStep + 1) / steps.length) * 100}%` }} />
         </div>
@@ -784,7 +800,7 @@ function Join() {
               </div>
               {([["constituency", "Constituency"], ["ward", "Ward"], ["estate", "Estate / Village / Market"]] as const).map(([k, l]) => (
                 <div key={k}>
-                  <label htmlFor={k} className="mb-1.5 block font-semibold">{l} <span className="text-accent">*</span></label>
+                  <label htmlFor={k} className="mb-1.5 block font-semibold">{l} {k === "estate" ? <span className="font-normal text-muted-foreground">(optional)</span> : <span className="text-accent">*</span>}</label>
                   <input id={k} className={field} value={v[k]} onChange={(e) => set(k, e.target.value)} />
                   <Err msg={errors[k]} />
                 </div>
@@ -857,7 +873,7 @@ function Join() {
               <div className="rounded-xl border bg-card p-4 text-sm">
                 <strong>{assisted ? "Review applicant details" : "Review your details"}</strong>
                 <p className="mt-1 text-muted-foreground">{v.fullName} · Kenya{v.gender ? " · " + v.gender : ""}{v.ageGroup ? " · " + v.ageGroup : ""}<br />{v.businessName || v.businessType} · {v.county} County</p>
-                {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email}<br />{v.phone} · {v.idType}: {v.idNumber}<br />{v.constituency} · {v.ward} · {v.estate}</p> : null}
+                {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email}<br />{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
               </div>
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">
                 <span className="font-semibold">{FEE_LABEL}</span>
