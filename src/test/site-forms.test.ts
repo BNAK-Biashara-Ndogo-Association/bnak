@@ -25,6 +25,10 @@ const VALID = {
 };
 
 describe("Membership application rules", () => {
+  it("requires a first and second name in the saved membership name", () => {
+    expect(validateMembership({ ...VALID, fullName: "Grace" }).errors["fullName"]).toBe("Enter your first and second names");
+    expect(validateMembership({ ...VALID, fullName: " Grace Wanjiku Njeri " }).data?.fullName).toBe("Grace Wanjiku Njeri");
+  });
   it("requires a business name and trims surrounding spaces", () => {
     for (const businessName of [undefined, "", "   "]) {
       expect(validateMembership({ ...VALID, businessName }).errors["businessName"]).toBe("Enter your business name");

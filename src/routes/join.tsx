@@ -57,14 +57,14 @@ export const Route = createFileRoute("/join")({
 });
 
 type Values = {
-  fullName: string; phone: string; email: string; country: string; gender: string; ageGroup: string; idType: string; idNumber: string; idFrontPath: string; idBackPath: string;
+  firstName: string; secondName: string; phone: string; email: string; country: string; gender: string; ageGroup: string; idType: string; idNumber: string; idFrontPath: string; idBackPath: string;
   businessName: string; businessType: string; premises: string; county: string; constituency: string; ward: string; estate: string;
   interests: string[]; membershipType: string; assistedPackagePending: boolean;
   registeredBusinessName: string; registrationNumber: string; certificatePath: string; farmingType: string; turnoverRange: string; coordinatorArea: string; coordinatorRole: string;
 };
 
 const EMPTY: Values = {
-  fullName: "", phone: "", email: "", country: "Kenya", gender: "", ageGroup: "", idType: "", idNumber: "", idFrontPath: "", idBackPath: "",
+  firstName: "", secondName: "", phone: "", email: "", country: "Kenya", gender: "", ageGroup: "", idType: "", idNumber: "", idFrontPath: "", idBackPath: "",
   businessName: "", businessType: "", premises: "", county: "", constituency: "", ward: "", estate: "",
   interests: [], membershipType: "micro", assistedPackagePending: true, registeredBusinessName: "", registrationNumber: "", certificatePath: "", farmingType: "", turnoverRange: "", coordinatorArea: "", coordinatorRole: "",
 };
@@ -194,6 +194,7 @@ function Join() {
   const assisted = who === "other";
   const draftOwner = user ? (assisted ? `${user.id}:other` : user.id) : "";
   const [v, setV] = useState<Values>({ ...EMPTY, membershipType: start });
+  const fullName = [v.firstName.trim(), v.secondName.trim()].filter(Boolean).join(" ");
   const [step, setStep] = useState(0);
   const [mathQuestion, setMathQuestion] = useState<ReturnType<typeof createMathQuestion> | null>(null);
   const [mathAnswer, setMathAnswer] = useState("");
@@ -258,13 +259,16 @@ function Join() {
       const validDraft = draft && getMembershipTier(draft.tier) ? draft : null;
       if (user && validDraft) {
         setFreshValues(null);
-        const draftValues = { ...validDraft.values };
+        const { fullName: legacyName, ...draftValues } = validDraft.values;
+        const [firstName = "", ...remainingNames] = typeof legacyName === "string" ? legacyName.trim().split(/\s+/) : [];
         delete draftValues["referralInput"];
         delete draftValues["referredByMember"];
         const savedPackagePending = draftValues["assistedPackagePending"];
         setV({
           ...initialValues,
           ...(draftValues as Partial<Values>),
+          firstName: typeof draftValues["firstName"] === "string" ? draftValues["firstName"] : firstName,
+          secondName: typeof draftValues["secondName"] === "string" ? draftValues["secondName"] : remainingNames.join(" "),
           membershipType: validDraft.tier,
           assistedPackagePending: typeof savedPackagePending === "boolean" ? savedPackagePending : validDraft.step < 2,
           country: "Kenya",
@@ -409,8 +413,17 @@ function Join() {
     void navigate({ search: { ...(search.tier ? { tier: search.tier } : {}), who: next }, replace: true });
   }
 
+  function validateAbout() {
+    const result = validateWith(stepAboutSchema, { ...v, fullName });
+    const nameErrors: FieldErrors = {};
+    if (!v.firstName.trim()) nameErrors["firstName"] = "Enter the first name";
+    if (!v.secondName.trim()) nameErrors["secondName"] = "Enter the second name";
+    if (Object.keys(nameErrors).length === 0) return result;
+    return { ok: false, errors: { ...result.errors, ...nameErrors, fullName: "" } };
+  }
+
   function next() {
-    const r = step === 0 ? validateWith(stepAboutSchema, v) : validateWith(stepBusinessSchema, v);
+    const r = step === 0 ? validateAbout() : validateWith(stepBusinessSchema, v);
     const registration = step === 1 ? validateWith(assisted ? businessKycSchema : businessRegistrationSchema, v) : { ok: true, errors: {} };
     let emailError: string | undefined;
     if (step === 0 && r.ok) {
@@ -470,10 +483,11 @@ function Join() {
       toast.error(answer ? "Check the math answer before continuing." : "Answer the math question before continuing.");
       return;
     }
-    const local = validateMembership(v);
-    if (!local.ok) {
-      setErrors(local.errors);
-      const invalidStep = !validateWith(stepAboutSchema, v).ok ? 0
+    const about = validateAbout();
+    const local = validateMembership({ ...v, fullName });
+    if (!about.ok || !local.ok) {
+      setErrors({ ...local.errors, ...about.errors });
+      const invalidStep = !about.ok ? 0
         : !validateWith(stepBusinessSchema, v).ok || !validateWith(assisted ? businessKycSchema : businessRegistrationSchema, v).ok ? 1 : 2;
       if (assisted && invalidStep === 2 && !validateWith(businessRegistrationSchema, v).ok) set("assistedPackagePending", true);
       setStep(invalidStep);
@@ -486,7 +500,7 @@ function Join() {
     if (!applicationId) setApplicationId(submissionId);
     try {
       const { assistedPackagePending: _assistedPackagePending, ...details } = v;
-      const res = await (assisted ? sendAssisted : send)({ data: { ...details, submissionId } as unknown as MembershipInput });
+      const res = await (assisted ? sendAssisted : send)({ data: { ...details, fullName, submissionId } as unknown as MembershipInput });
       if (res.ok) {
         if (res.id === "ignored") {
           setErrors({ form: "Your application was not saved. Please try again." });
@@ -644,7 +658,7 @@ function Join() {
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
           <Check className="h-8 w-8" />
         </div>
-        <h1 className="mt-5 font-display text-3xl font-extrabold text-primary">{assisted ? `KYC saved for ${v.fullName}` : `Asante, ${v.fullName.split(" ")[0]}! Your KYC is saved.`}</h1>
+        <h1 className="mt-5 font-display text-3xl font-extrabold text-primary">{assisted ? `KYC saved for ${fullName}` : `Asante, ${v.firstName.trim()}! Your KYC is saved.`}</h1>
         <p className="mt-3 text-muted-foreground">{assisted ? "After M-Pesa verifies the payment, BNAK will activate their membership and send a confirmation email to the applicant's address." : "Complete M-Pesa payment to activate your membership and receive your permanent member number."}</p>
         <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application reference</p>
         <p className="mt-1 font-mono text-2xl font-bold text-accent">{done}</p>
@@ -709,9 +723,18 @@ function Join() {
           {step === 0 ? (
             <div className="grid gap-5">
               <div>
-                <label htmlFor="fullName" className="mb-1.5 block font-semibold">{assisted ? "Applicant’s full name" : "Full name"} <span className="text-accent">*</span></label>
-                <input id="fullName" className={field} value={v.fullName} onChange={(e) => set("fullName", e.target.value)} autoComplete="off" />
-                <Err msg={errors["fullName"]} />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="firstName" className="mb-1.5 block font-semibold">First name <span className="text-accent">*</span></label>
+                    <input id="firstName" className={field} value={v.firstName} onChange={(e) => set("firstName", e.target.value)} autoComplete="off" required maxLength={100} aria-invalid={Boolean(errors["firstName"])} />
+                    <Err msg={errors["firstName"]} />
+                  </div>
+                  <div>
+                    <label htmlFor="secondName" className="mb-1.5 block font-semibold">Second name <span className="text-accent">*</span></label>
+                    <input id="secondName" className={field} value={v.secondName} onChange={(e) => set("secondName", e.target.value)} autoComplete="off" required maxLength={100} aria-invalid={Boolean(errors["secondName"] || errors["fullName"])} />
+                    <Err msg={errors["secondName"] || errors["fullName"]} />
+                  </div>
+                </div>
               </div>
               <div>
                 <label htmlFor="phone" className="mb-1.5 block font-semibold">{assisted ? "Applicant’s phone number" : "Phone number"} <span className="text-accent">*</span></label>
@@ -887,7 +910,7 @@ function Join() {
               ) : null}
               <div className="rounded-xl border bg-card p-4 text-sm">
                 <strong>{assisted ? "Review applicant details" : "Review your details"}</strong>
-                <p className="mt-1 text-muted-foreground">{v.fullName} · Kenya{v.gender ? " · " + v.gender : ""}{v.ageGroup ? " · " + v.ageGroup : ""}<br />{v.businessName || v.businessType} · {v.county} County</p>
+                <p className="mt-1 text-muted-foreground">{fullName} · Kenya{v.gender ? " · " + v.gender : ""}{v.ageGroup ? " · " + v.ageGroup : ""}<br />{v.businessName || v.businessType} · {v.county} County</p>
                 {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email}<br />{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
               </div>
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">

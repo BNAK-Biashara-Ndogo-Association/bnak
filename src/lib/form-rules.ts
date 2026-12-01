@@ -31,7 +31,7 @@ const phoneField = (label: string) =>
 /** Step 1: About you. Collect the identity number instead of identity photos. */
 export const stepAboutSchema = z
   .object({
-    fullName: z.string().trim().min(2, "Enter your full name").max(100),
+    fullName: z.string().trim().max(100, "Use 100 characters or fewer for both names").refine((name) => /\S\s+\S/.test(name), "Enter your first and second names"),
     phone: phoneField("Use a Kenyan number, e.g. 0712 345 678"),
     email: z.string().trim().min(1, "Enter an email address").email("Enter a valid email address").max(255),
     country: z.literal("Kenya", { message: "Kenya KYC is for Kenyan citizens. Other EAC citizens use “Other EAC Country”." }),
