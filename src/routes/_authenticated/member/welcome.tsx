@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Award, Check, CheckCircle2, Download, ExternalLink, Loader2, QrCode, ShoppingBag } from "lucide-react";
+import { Award, Check, Download, ExternalLink, Loader2, QrCode, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/site-parts";
 import { MembershipCard } from "@/components/membership-card";
+import { MembershipCongratulations } from "@/components/membership-congratulations";
 import { Button } from "@/components/ui/button";
 import { getMembershipWelcome } from "@/lib/registration.functions";
 import { buyBnakProfilePath, buyBnakProfileUrl } from "@/lib/buy-bnak-rules";
@@ -86,10 +87,7 @@ function MembershipWelcome() {
   return <>
     <PageHeader eyebrow="Welcome to BNAK" title={`Karibu, ${member.fullName.split(" ")[0]}!`} intro="Your membership is active, and your member tools are ready below." />
     <section className="mx-auto max-w-5xl px-5 py-8 md:py-10">
-      <div className="rounded-2xl border-2 border-brand-green bg-brand-green/10 p-5 text-center shadow-sm md:p-7">
-        <CheckCircle2 className="mx-auto h-12 w-12 text-brand-green" aria-hidden="true" />
-        <h2 className="mt-4 font-display text-2xl font-extrabold leading-snug text-primary md:text-3xl">🎉 Congratulations and welcome to Biashara Ndogo Association of Kenya (BNAK)! Your membership is now active. We are delighted to have you as part of the BNAK family.</h2>
-      </div>
+      <MembershipCongratulations packageName={member.packageName} />
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid gap-6">
