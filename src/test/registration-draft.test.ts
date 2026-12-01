@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAutosaveDraft, DRAFT_MAX_AGE_MS, parseDraft } from "@/lib/registration-draft";
+import { canAutosaveDraft, DRAFT_MAX_AGE_MS, newestKenyaDraft, parseDraft, type KenyaDraft } from "@/lib/registration-draft";
 
 describe("registration drafts", () => {
   it("preserves saved answers while the account is still restoring", () => {
@@ -11,6 +11,12 @@ describe("registration drafts", () => {
     expect(canAutosaveDraft("member-a", "member-a", false)).toBe(true);
   });
   const now = 1_000_000_000_000;
+  it("restores a switched package and its answers while the older package save is finishing", () => {
+    const remote: KenyaDraft = { kind: "kenya", tier: "micro", step: 2, values: { businessName: "Amina Traders" }, savedAt: now + 1 };
+    const local: KenyaDraft = { ...remote, tier: "genz", savedAt: now, pendingSync: true };
+    expect(newestKenyaDraft(local, remote)).toBe(local);
+    expect(newestKenyaDraft({ ...local, pendingSync: false }, remote)).toBe(remote);
+  });
   it("restores a saved Kenya package and step", () => {
     const d = parseDraft(JSON.stringify({ kind: "kenya", tier: "sme", step: 1, values: { membershipType: "sme" }, savedAt: now }), "kenya", now);
     expect(d).toMatchObject({ tier: "sme", step: 1 });

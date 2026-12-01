@@ -27,7 +27,7 @@ import { ALL_MEMBERSHIP_TIERS, JOIN_MEMBERSHIP_TIERS, BUSINESS_CATEGORIES, COUNT
 import { PARTNERSHIP_FEES } from "@/lib/site-data";
 import { EAC_COUNTRIES, EAC_PACKAGES } from "@/lib/eac-rules";
 import { parseRegistrationMode, type RegistrationMode } from "@/lib/registration-mode";
-import { clearDraft, loadDraft, saveDraft, type EacDraft, type KenyaDraft } from "@/lib/registration-draft";
+import { clearDraft, loadDraft, newestKenyaDraft, saveDraft, type EacDraft, type KenyaDraft } from "@/lib/registration-draft";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useStepHistory } from "@/hooks/use-step-history";
 import { MpesaPhoneChoice } from "@/components/mpesa-phone-choice";
@@ -210,6 +210,7 @@ function Join() {
   const [draftChoicePending, setDraftChoicePending] = useState(false);
   const [savedEac, setSavedEac] = useState<EacDraft | null>(null);
   const restored = useRef(false);
+  const activeDraftOwner = useRef(draftOwner);
   const draftRef = useRef<KenyaDraft | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const savingDraft = useRef(false);
@@ -219,6 +220,11 @@ function Join() {
   useEffect(() => {
     let current = true;
     restored.current = false;
+    if (activeDraftOwner.current !== draftOwner) {
+      activeDraftOwner.current = draftOwner;
+      draftRef.current = null;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    }
     setMathQuestion(null);
     setMathAnswer("");
     const savedPackage = assisted ? null : sessionStorage.getItem("bnak-membership-category");
@@ -254,7 +260,7 @@ function Join() {
       }
       if (!current) return;
       setMathQuestion(createMathQuestion());
-      const draft = remote && (!local || remote.savedAt >= local.savedAt) ? remote : local;
+      const draft = newestKenyaDraft(local, remote);
       const validDraft = draft && getMembershipTier(draft.tier) ? draft : null;
       if (user && validDraft) {
         setFreshValues(null);
@@ -291,7 +297,7 @@ function Join() {
   }, [user?.id, assisted]);
   useEffect(() => {
     if (!user || !applicationId || choosing || done || draftChoicePending || v === freshValues || !restored.current) return;
-    const snapshot: KenyaDraft = { kind: "kenya", applicationId, tier: v.membershipType, step, values: { ...v }, savedAt: Date.now() };
+    const snapshot: KenyaDraft = { kind: "kenya", applicationId, tier: v.membershipType, step, values: { ...v }, savedAt: Date.now(), pendingSync: true };
     draftRef.current = snapshot;
     saveDraft(draftOwner, snapshot);
     setSaveStatus("saving");
@@ -303,10 +309,10 @@ function Join() {
     const flush = () => { if (document.visibilityState === "hidden") void flushDraft(); };
     document.addEventListener("visibilitychange", flush);
     return () => document.removeEventListener("visibilitychange", flush);
-  }, []);
+  }, [draftOwner, applicationId, saveAssistedDraft, saveRemoteDraft]);
 
   async function flushDraft() {
-    if (!draftRef.current) return;
+    if (!draftRef.current || activeDraftOwner.current !== draftOwner) return;
     const snapshot = draftRef.current;
     if (savingDraft.current) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -322,12 +328,17 @@ function Join() {
         values: snapshot.values,
       } });
       if (!result.ok) throw new Error("Draft save unavailable");
-      if (draftRef.current === snapshot) setSaveStatus("saved");
+      if (draftRef.current === snapshot) {
+        snapshot.pendingSync = false;
+        snapshot.savedAt = result.savedAt;
+        saveDraft(draftOwner, snapshot);
+        setSaveStatus("saved");
+      }
     } catch {
       if (draftRef.current === snapshot) setSaveStatus("offline");
     } finally {
       savingDraft.current = false;
-      if (draftRef.current && draftRef.current !== snapshot) {
+      if (activeDraftOwner.current === draftOwner && draftRef.current && draftRef.current !== snapshot) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(() => void flushDraft(), 100);
       }
@@ -336,7 +347,7 @@ function Join() {
 
   function saveStep(nextStep: number, values = v) {
     if (!user || !applicationId || (values === freshValues && nextStep <= step) || !restored.current) return;
-    draftRef.current = { kind: "kenya", applicationId, tier: values.membershipType, step: nextStep, values: { ...values }, savedAt: Date.now() };
+    draftRef.current = { kind: "kenya", applicationId, tier: values.membershipType, step: nextStep, values: { ...values }, savedAt: Date.now(), pendingSync: true };
     saveDraft(draftOwner, draftRef.current);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     void flushDraft();
@@ -392,10 +403,6 @@ function Join() {
   }
 
   const set = <K extends keyof Values>(k: K, val: Values[K]) => {
-    if (k === "membershipType" && typeof val === "string" && !assisted) {
-      sessionStorage.setItem("bnak-membership-category", val);
-      setStep(0);
-    }
     setV((x) => ({ ...x, [k]: val }));
     setErrors((e) => ({ ...e, [k]: "" }));
   };
@@ -489,7 +496,11 @@ function Join() {
           setErrors({ form: "Your application was not saved. Please try again." });
           return;
         }
-        if (res.membershipType && res.membershipType !== v.membershipType) setV((current) => ({ ...current, membershipType: res.membershipType ?? current.membershipType }));
+        if (res.membershipType && res.membershipType !== v.membershipType) {
+          const submittedTier = getMembershipTier(res.membershipType)?.name ?? res.membershipType;
+          setErrors({ form: `An application was already submitted for ${submittedTier}. Contact BNAK to change its package before paying.` });
+          return;
+        }
         setApplicationId(res.id);
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
       } else {
@@ -510,9 +521,16 @@ function Join() {
     const selectedTier = getMembershipTier(id);
     if (!selectedTier) return;
     if (!user) { void navigate({ to: "/auth", search: who === "other" ? { assist: "1", tier: id } : { who: "self", tier: id } }); return; }
-    set("membershipType", id);
+    const values = { ...v, membershipType: id };
+    const registration = step === 2 ? validateWith(businessRegistrationSchema, values) : null;
+    const nextStep = registration && !registration.ok ? 1 : step;
+    if (!assisted) sessionStorage.setItem("bnak-membership-category", id);
+    setV(values);
+    setStep(nextStep);
+    setErrors(registration?.errors ?? {});
     setDraftChoicePending(false);
     setChoosing(false);
+    saveStep(nextStep, values);
     void navigate({ search: { tier: id, ...(who === "other" ? { who: "other" as const } : {}) }, replace: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -569,7 +587,7 @@ function Join() {
     </section> : <section className="mx-auto max-w-3xl px-5 py-8">
       <div className="grid gap-3 sm:grid-cols-2">
         {JOIN_MEMBERSHIP_TIERS.map((t) => {
-          const selected = search.tier === t.id;
+          const selected = v.membershipType === t.id;
           return (
             <Button
               key={t.id}

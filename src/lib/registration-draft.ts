@@ -1,9 +1,16 @@
 /** Saved, unfinished registrations so an applicant can resume later on the same device. */
 export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-export type KenyaDraft = { kind: "kenya"; applicationId?: string; tier: string; step: number; values: Record<string, unknown>; savedAt: number };
+export type KenyaDraft = { kind: "kenya"; applicationId?: string; tier: string; step: number; values: Record<string, unknown>; savedAt: number; pendingSync?: boolean };
 export type EacDraft = { kind: "eac"; applicationId?: string; package: string | null; country: string; step: number; form: Record<string, string>; docs: unknown[]; missing: boolean; savedAt: number };
 export type RegistrationDraft = KenyaDraft | EacDraft;
+
+export function newestKenyaDraft(local: KenyaDraft | null, remote: KenyaDraft | null) {
+  // The server timestamps a write on arrival, so an older request can look newer
+  // than an edit still waiting to sync from this device.
+  if (local?.pendingSync) return local;
+  return remote && (!local || remote.savedAt >= local.savedAt) ? remote : local;
+}
 
 export const draftKey = (kind: "kenya" | "eac", userId: string) => `bnak-draft-${kind}:${userId}`;
 

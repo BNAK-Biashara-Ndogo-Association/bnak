@@ -128,11 +128,12 @@ export const saveAssistedKycDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => draftSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const savedAt = Date.now();
     const { error } = await context.supabase.from("assisted_kyc_drafts").upsert({
       helper_id: context.userId, application_id: data.applicationId, tier: data.tier, step: data.step,
-      values: data.values as Json, updated_at: new Date().toISOString(),
+      values: data.values as Json, updated_at: new Date(savedAt).toISOString(),
     }, { onConflict: "helper_id" });
-    return error ? { ok: false as const } : { ok: true as const };
+    return error ? { ok: false as const } : { ok: true as const, savedAt };
   });
 
 export const clearAssistedKycDraft = createServerFn({ method: "POST" })
