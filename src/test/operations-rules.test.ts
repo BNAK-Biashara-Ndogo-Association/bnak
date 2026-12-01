@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  adminOverviewCounts,
   eventConfirmationAllowed,
   eventFeeSettingsSchema,
   loanReviewSchema,
@@ -25,6 +26,31 @@ describe("Internal operations rules", () => {
     expect(membershipIsActive({ status: "verified", payment_status: "pending" })).toBe(false);
     expect(membershipIsActive({ status: "new", payment_status: "recorded" })).toBe(false);
     expect(membershipIsActive({ status: "verified", payment_status: "recorded" })).toBe(true);
+  });
+
+  it("summarizes active members and work awaiting administration", () => {
+    expect(adminOverviewCounts({
+      memberships: [
+        { status: "verified", payment_status: "recorded" },
+        { status: "under_review", payment_status: "pending" },
+        { status: "rejected", payment_status: "pending" },
+      ],
+      eacApplications: [{}],
+      loans: [{ status: "new" }, { status: "sent_to_lender" }],
+      partnerApplications: [{ partnership_status: "pending" }, { partnership_status: "approved" }],
+      eventRegistrations: [{}, {}],
+      contactMessages: [{ status: "new" }, { status: "resolved" }],
+    })).toEqual({
+      memberships: 3,
+      activeMemberships: 1,
+      membershipReviews: 1,
+      membershipPayments: 1,
+      eacApplications: 1,
+      loanReviews: 1,
+      partnerReviews: 1,
+      eventRegistrations: 2,
+      openMessages: 1,
+    });
   });
 
   it("requires useful notes when requesting membership or loan information", () => {

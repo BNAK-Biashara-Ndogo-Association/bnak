@@ -67,10 +67,46 @@ export async function createMembershipCertificate(input: CertificateInput): Prom
   return new Blob([(await pdf.save()) as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
 }
 
+export async function createMembershipCard(input: {
+  holderName: string;
+  packageName: string;
+  number: string;
+  expiresAt: string;
+}): Promise<Blob> {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([540, 330]);
+  const { width, height } = page.getSize();
+  const sans = await pdf.embedFont(StandardFonts.Helvetica);
+  const sansBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const mono = await pdf.embedFont(StandardFonts.CourierBold);
+  page.drawRectangle({ x: 0, y: 0, width, height, color: BLUE });
+  page.drawRectangle({ x: 14, y: 14, width: width - 28, height: height - 28, borderColor: GREEN, borderWidth: 2 });
+  page.drawText("BNAK", { x: 32, y: height - 58, size: 28, font: sansBold, color: rgb(1, 1, 1) });
+  page.drawText("DIGITAL MEMBERSHIP CARD", { x: 32, y: height - 80, size: 11, font: sansBold, color: rgb(0.82, 0.91, 1) });
+  page.drawText("MEMBER", { x: 32, y: height - 126, size: 9, font: sansBold, color: rgb(0.72, 0.84, 0.96) });
+  const nameSize = Math.max(9, Math.min(22, (width - 64) / sansBold.widthOfTextAtSize(input.holderName, 22)));
+  page.drawText(input.holderName, { x: 32, y: height - 154, size: nameSize, font: sansBold, color: rgb(1, 1, 1) });
+  page.drawText("MEMBERSHIP NUMBER", { x: 32, y: height - 196, size: 9, font: sansBold, color: rgb(0.72, 0.84, 0.96) });
+  page.drawText(input.number, { x: 32, y: height - 224, size: 23, font: mono, color: rgb(1, 1, 1) });
+  page.drawText(input.packageName, { x: 32, y: 42, size: 12, font: sansBold, color: rgb(1, 1, 1) });
+  const expiry = new Intl.DateTimeFormat("en-KE", { dateStyle: "medium" }).format(new Date(input.expiresAt));
+  page.drawText(`VALID UNTIL ${expiry}`, { x: 32, y: 25, size: 9, font: sans, color: rgb(0.82, 0.91, 1) });
+  page.drawText("ACTIVE", { x: width - 78, y: 42, size: 11, font: sansBold, color: rgb(0.78, 1, 0.82) });
+  return new Blob([(await pdf.save()) as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+}
+
 export function downloadCertificate(blob: Blob, number: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = `BNAK-certificate-${number}.pdf`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export function downloadMembershipCard(blob: Blob, number: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `BNAK-membership-card-${number}.pdf`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

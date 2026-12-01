@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, BellRing, ClipboardList, Loader2, Lock, Pencil } from "lucide-react";
+import { ArrowRight, BellRing, ClipboardList, Download, Loader2, Lock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -13,7 +13,7 @@ import { startMembershipAddOnPayment, startMembershipMpesaPayment } from "@/lib/
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
 import { BUSINESS_TYPES, COUNTIES, getMembershipTier } from "@/lib/site-data";
-import { createMembershipCertificate, downloadCertificate } from "@/lib/membership-certificate";
+import { createMembershipCard, createMembershipCertificate, downloadCertificate, downloadMembershipCard } from "@/lib/membership-certificate";
 import { daysUntilExpiry, MEMBERSHIP_STATUS_LABEL, membershipBenefitsUnlocked, membershipCanPay, membershipStatus, type MembershipStatus } from "@/lib/membership-status";
 
 type Row = Pick<Tables<"membership_applications">, "id" | "membership_type" | "status" | "payment_status" | "created_at" | "membership_expires_at" | "full_name" | "id_number" | "business_name" | "business_type" | "county" | "constituency" | "ward" | "estate" | "phone" | "email" | "is_coordinator" | "coordinator_expires_at" | "turnover_range">;
@@ -37,6 +37,7 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
   const [notice, setNotice] = useState("");
   const [session, setSession] = useState<{ id: string; s: MpesaPaymentSession } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [credentialBusy, setCredentialBusy] = useState<"certificate" | "card" | null>(null);
 
   const load = useCallback(async () => {
     setLoadState("loading");
@@ -89,11 +90,57 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
   const current = rows.find((r) => r.payment_status === "recorded") ?? rows[0]!;
   const currentStatus = membershipStatus(current, session?.id === current.id);
   const unlocked = membershipBenefitsUnlocked(current) && current.status === "verified";
+  const currentTier = getMembershipTier(current.membership_type);
+  const memberNumber = profile?.bnak_member_number;
+  const coordinatorActive = current.is_coordinator && !!current.coordinator_expires_at && new Date(current.coordinator_expires_at).getTime() > Date.now();
+  const currentPackageName = currentTier ? coordinatorActive ? `${currentTier.name} · BNAK Coordinator` : currentTier.name : current.membership_type;
+
+  async function downloadCredential(kind: "certificate" | "card") {
+    const expiresAt = current.membership_expires_at;
+    if (credentialBusy || !unlocked || !currentTier || !memberNumber || !expiresAt) return;
+    setCredentialBusy(kind);
+    try {
+      if (kind === "certificate") {
+        const pdf = await createMembershipCertificate({
+          holderName: current.full_name,
+          ...(current.business_name ? { businessName: current.business_name } : {}),
+          packageName: currentPackageName,
+          feeKes: currentTier.amount,
+          number: memberNumber,
+          country: "Kenya",
+          scheme: "Kenya Membership",
+        });
+        downloadCertificate(pdf, memberNumber);
+        toast.success("Your membership certificate has been downloaded.");
+      } else {
+        const pdf = await createMembershipCard({
+          holderName: current.full_name,
+          packageName: currentPackageName,
+          number: memberNumber,
+          expiresAt,
+        });
+        downloadMembershipCard(pdf, memberNumber);
+        toast.success("Your membership card has been downloaded.");
+      }
+    } catch {
+      toast.error(kind === "certificate" ? "Your certificate could not be prepared. Please try again." : "Your membership card could not be prepared. Please try again.");
+    } finally {
+      setCredentialBusy(null);
+    }
+  }
 
   return <>
-    {profile?.bnak_member_number && current.payment_status === "recorded" ? <>
-      <p className="font-semibold">Membership number: {profile.bnak_member_number}</p>
-      <MembershipCard name={current.full_name} number={profile.bnak_member_number} active={unlocked} />
+    {memberNumber && current.payment_status === "recorded" ? <>
+      <p className="font-semibold">Membership number: {memberNumber}</p>
+      <MembershipCard name={current.full_name} number={memberNumber} active={unlocked} />
+      {unlocked && currentTier ? <div className="mx-auto mt-4 grid w-full max-w-md gap-2 sm:grid-cols-2">
+        <Button className="h-auto min-h-11 whitespace-normal" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("certificate")}>
+          {credentialBusy === "certificate" ? <Loader2 className="animate-spin" /> : <Download />} Download membership certificate
+        </Button>
+        <Button className="h-auto min-h-11 whitespace-normal" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("card")}>
+          {credentialBusy === "card" ? <Loader2 className="animate-spin" /> : <Download />} Download membership card
+        </Button>
+      </div> : null}
     </> : null}
     {currentStatus === "EXPIRING_SOON" || currentStatus === "EXPIRED" ? <div role="status" className="flex gap-3 rounded-xl border-2 border-accent bg-card p-4 text-sm">
       <BellRing className="mt-0.5 shrink-0 text-accent" />
@@ -132,8 +179,7 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
               </> : row.payment_status === "recorded" ? <p className="text-xs text-muted-foreground">Renew your membership to upgrade or become a Coordinator.</p> : null}
             </div>;
           })()}
-          {rowUnlocked && tier && profile?.bnak_member_number ? <Button className="mt-3 w-full" variant="outline" onClick={() => { const number = profile.bnak_member_number ?? ""; const coord = row.is_coordinator && !!row.coordinator_expires_at && new Date(row.coordinator_expires_at).getTime() > Date.now(); void createMembershipCertificate({ holderName: row.full_name, packageName: coord ? `${tier.name} · BNAK Coordinator` : tier.name, feeKes: tier.amount, number, country: "Kenya", scheme: "Kenya Membership" }).then((pdf) => downloadCertificate(pdf, number)); }}>Download membership certificate</Button>
-            : renewing ? <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Certificate and poster unlock while membership is active.</p> : null}
+          {renewing && !rowUnlocked ? <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Certificate and membership card downloads unlock while membership is active.</p> : null}
         </div>;
       })}
       {notice ? <p role="alert" className="text-sm text-destructive">{notice}</p> : null}

@@ -22,6 +22,11 @@ const inputClass =
   "min-h-11 w-full rounded-xl border bg-background px-4 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
 const panels = {
+  overview: lazy(() =>
+    import("@/components/admin/operations").then(({ OperationsOverview }) => ({
+      default: OperationsOverview,
+    })),
+  ),
   operations: lazy(() =>
     import("@/components/admin/operations").then(({ OperationsAdmin }) => ({
       default: OperationsAdmin,
@@ -49,7 +54,7 @@ function AdminSignIn() {
   const [recovering, setRecovering] = useState(false);
   const [notice, setNotice] = useState("");
   const [verifiedAdminId, setVerifiedAdminId] = useState<string | null>(null);
-  const [section, setSection] = useState<AdminSection>("operations");
+  const [section, setSection] = useState<AdminSection>("overview");
   const userId = user?.id;
   const isAdmin = !!userId && verifiedAdminId === userId;
 

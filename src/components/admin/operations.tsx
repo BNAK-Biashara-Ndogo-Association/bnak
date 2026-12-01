@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useState } from "react";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, FileText, Loader2, MessageCircle, Search, ShieldCheck } from "lucide-react";
+import { CalendarDays, Check, ClipboardCheck, CreditCard, FileCheck, FileText, Globe, Handshake, Loader2, MessageCircle, MessageSquare, Search, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { PartnerCommissionReview } from "@/components/partner-commission-review";
@@ -21,6 +21,7 @@ import {
   LOAN_REVIEW_STATUSES,
   MEMBERSHIP_REVIEW_STATUSES,
   PAYMENT_METHODS,
+  adminOverviewCounts,
   membershipIsActive,
 } from "@/lib/operations-rules";
 import {
@@ -57,6 +58,39 @@ function StatusBadge({ status }: { status: string }) {
 
 function Empty({ children }: { children: string }) {
   return <div className="mt-4 rounded-2xl border bg-card p-8 text-center text-muted-foreground">{children}</div>;
+}
+
+export function OperationsOverview() {
+  const { data } = useSuspenseQuery(operationsQuery);
+  if (!data.authorized) {
+    return <section className="mx-auto max-w-2xl px-5 py-16 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-primary" /><h1 className="mt-4 font-display text-3xl font-extrabold text-primary">Administrator access required</h1><p className="mt-3 text-muted-foreground">This account cannot view operations records. Ask the BNAK system administrator to grant access.</p></section>;
+  }
+  const counts = adminOverviewCounts(data);
+  const stats = [
+    { label: "Membership applications", value: counts.memberships, Icon: Users },
+    { label: "Active memberships", value: counts.activeMemberships, Icon: ShieldCheck },
+    { label: "Memberships awaiting review", value: counts.membershipReviews, Icon: ClipboardCheck },
+    { label: "Membership payments pending", value: counts.membershipPayments, Icon: CreditCard },
+    { label: "EAC applications", value: counts.eacApplications, Icon: Globe },
+    { label: "Loans awaiting review", value: counts.loanReviews, Icon: FileCheck },
+    { label: "Partner applications awaiting review", value: counts.partnerReviews, Icon: Handshake },
+    { label: "Event registrations", value: counts.eventRegistrations, Icon: CalendarDays },
+    { label: "Open contact messages", value: counts.openMessages, Icon: MessageSquare },
+  ];
+  return <>
+    <PageHeader eyebrow="Administration" title="Overview" intro="A snapshot of membership, programme applications and work awaiting review." />
+    <section className="mx-auto max-w-6xl px-5 py-8 md:py-10">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {stats.map(({ label, value, Icon }) => <article key={label} className="rounded-2xl border bg-card p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div><p className="text-sm font-semibold text-muted-foreground">{label}</p><p className="mt-2 font-display text-3xl font-extrabold text-primary">{value.toLocaleString("en-KE")}</p></div>
+            <span className="rounded-xl bg-secondary p-2 text-primary"><Icon className="h-5 w-5" aria-hidden="true" /></span>
+          </div>
+        </article>)}
+      </div>
+      <p className="mt-5 text-sm text-muted-foreground">Use the administration tabs above to review applications and manage programme records.</p>
+    </section>
+  </>;
 }
 
 export function OperationsAdmin() {

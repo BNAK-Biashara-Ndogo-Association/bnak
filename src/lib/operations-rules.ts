@@ -71,6 +71,27 @@ export function membershipIsActive(application: { status: string; payment_status
   return application.status === "verified" && application.payment_status === "recorded";
 }
 
+export function adminOverviewCounts(data: {
+  memberships: readonly { status: string; payment_status: string }[];
+  eacApplications: readonly unknown[];
+  loans: readonly { status: string }[];
+  partnerApplications: readonly { partnership_status: string }[];
+  eventRegistrations: readonly unknown[];
+  contactMessages: readonly { status: string }[];
+}) {
+  return {
+    memberships: data.memberships.length,
+    activeMemberships: data.memberships.filter(membershipIsActive).length,
+    membershipReviews: data.memberships.filter((application) => application.status !== "verified" && application.status !== "rejected").length,
+    membershipPayments: data.memberships.filter((application) => application.status !== "rejected" && application.payment_status !== "recorded").length,
+    eacApplications: data.eacApplications.length,
+    loanReviews: data.loans.filter((application) => ["new", "under_review", "info_requested"].includes(application.status)).length,
+    partnerReviews: data.partnerApplications.filter((application) => application.partnership_status === "pending").length,
+    eventRegistrations: data.eventRegistrations.length,
+    openMessages: data.contactMessages.filter((message) => message.status !== "resolved").length,
+  };
+}
+
 export function eventConfirmationAllowed(fee: number, status: string, verifiedPaymentCount: number) {
   return status !== "confirmed" || fee === 0 || verifiedPaymentCount > 0;
 }

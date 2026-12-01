@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 const adminNavigation = [
+  { section: "overview", label: "Overview" },
   { section: "operations", label: "Membership & operations" },
   { section: "parcel-agents", label: "Agent administration" },
   { section: "biashara-monday", label: "Biashara Monday" },
