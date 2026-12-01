@@ -9,6 +9,12 @@ type ServerEntry = {
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
+const legacyAdminPaths = new Map([
+  ["/admin/operations", "operations"],
+  ["/admin/parcel-agents", "parcel-agents"],
+  ["/admin/biashara-monday", "biashara-monday"],
+]);
+
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
     serverEntryPromise = import("@tanstack/react-start/server-entry").then(
@@ -50,9 +56,28 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const { pathname } = new URL(request.url);
+      const isPageRequest = request.method === "GET" || request.method === "HEAD";
+      const adminPath = pathname.replace(/\/$/, "");
+      const section = isPageRequest ? legacyAdminPaths.get(adminPath) : undefined;
+      if (section) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: `/admin?next=${section}`, "cache-control": "no-store" },
+        });
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+      if (!isPageRequest || adminPath !== "/admin") return normalized;
+
+      const headers = new Headers(normalized.headers);
+      headers.set("cache-control", "private, no-store");
+      return new Response(normalized.body, {
+        status: normalized.status,
+        statusText: normalized.statusText,
+        headers,
+      });
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

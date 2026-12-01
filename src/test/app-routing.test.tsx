@@ -3,6 +3,7 @@ import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
+import server from "@/server";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
@@ -36,4 +37,12 @@ describe("App routing", () => {
       );
     },
   );
+
+  it("redirects an old admin URL before the browser app starts", async () => {
+    const response = await server.fetch(new Request("https://biasharandogo.com/admin/operations"), null, null);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/admin?next=operations");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
 });

@@ -231,13 +231,7 @@ function Join() {
     const fromLink = search.tier === start;
     if (fromLink && !assisted) sessionStorage.setItem("bnak-membership-category", start);
     const selected = !fromLink && JOIN_MEMBERSHIP_TIERS.some((t) => t.id === savedPackage) ? savedPackage ?? start : start;
-    const accountValues: Values = {
-      ...EMPTY,
-      membershipType: selected,
-      fullName: !assisted && typeof user?.user_metadata["full_name"] === "string" ? user.user_metadata["full_name"] : "",
-      phone: !assisted && typeof user?.user_metadata["phone"] === "string" ? user.user_metadata["phone"] : "",
-      email: assisted ? "" : user?.email ?? "",
-    };
+    const initialValues: Values = { ...EMPTY, membershipType: selected };
     setDone(null); setErrors({}); setPaymentSession(null); setPaymentNotice("");
 
     async function restore() {
@@ -269,20 +263,19 @@ function Join() {
         delete draftValues["referredByMember"];
         const savedPackagePending = draftValues["assistedPackagePending"];
         setV({
-          ...accountValues,
+          ...initialValues,
           ...(draftValues as Partial<Values>),
           membershipType: validDraft.tier,
           assistedPackagePending: typeof savedPackagePending === "boolean" ? savedPackagePending : validDraft.step < 2,
           country: "Kenya",
-          ...(!assisted ? { email: accountValues.email } : {}),
         });
         setStep(validDraft.step);
         setApplicationId(validDraft.applicationId ?? crypto.randomUUID());
         setChoosing(false);
         setSaveStatus("restored");
       } else {
-        setFreshValues(accountValues);
-        setV(accountValues);
+        setFreshValues(initialValues);
+        setV(initialValues);
         setStep(0);
         setApplicationId(crypto.randomUUID());
         setChoosing(!assisted && !fromLink);
@@ -385,7 +378,7 @@ function Join() {
       }
       clearDraft("kenya", draftOwner);
     }
-    const fresh: Values = { ...EMPTY, membershipType: draftChoicePending && search.tier === start ? start : v.membershipType, fullName: !assisted && typeof user?.user_metadata["full_name"] === "string" ? user.user_metadata["full_name"] : "", phone: !assisted && typeof user?.user_metadata["phone"] === "string" ? user.user_metadata["phone"] : "", email: assisted ? "" : user?.email ?? "" };
+    const fresh: Values = { ...EMPTY, membershipType: draftChoicePending && search.tier === start ? start : v.membershipType };
     setFreshValues(fresh);
     setV(fresh);
     setSaveStatus("idle");
@@ -419,11 +412,14 @@ function Join() {
   function next() {
     const r = step === 0 ? validateWith(stepAboutSchema, v) : validateWith(stepBusinessSchema, v);
     const registration = step === 1 ? validateWith(assisted ? businessKycSchema : businessRegistrationSchema, v) : { ok: true, errors: {} };
-    const applicantEmailError = step === 0 && assisted && v.email.trim().toLowerCase() === user?.email?.toLowerCase()
-      ? "Enter the email address of the person you are registering."
-      : undefined;
-    if (!r.ok || !registration.ok || applicantEmailError) {
-      setErrors({ ...r.errors, ...registration.errors, ...(applicantEmailError ? { email: applicantEmailError } : {}) });
+    let emailError: string | undefined;
+    if (step === 0 && r.ok) {
+      const matchesAccount = v.email.trim().toLowerCase() === user?.email?.toLowerCase();
+      if (assisted && matchesAccount) emailError = "Enter the email address of the person you are registering.";
+      if (!assisted && !matchesAccount) emailError = "Enter the verified email address for your account.";
+    }
+    if (!r.ok || !registration.ok || emailError) {
+      setErrors({ ...r.errors, ...registration.errors, ...(emailError ? { email: emailError } : {}) });
       toast.error("Please complete the highlighted fields");
       return;
     }
@@ -505,7 +501,7 @@ function Join() {
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
       } else {
         setErrors(res.errors);
-        if (assisted && res.errors["email"]) {
+        if (res.errors["email"]) {
           setStep(0);
           saveStep(0);
         }
@@ -714,18 +710,18 @@ function Join() {
             <div className="grid gap-5">
               <div>
                 <label htmlFor="fullName" className="mb-1.5 block font-semibold">{assisted ? "Applicant’s full name" : "Full name"} <span className="text-accent">*</span></label>
-                <input id="fullName" className={field} value={v.fullName} onChange={(e) => set("fullName", e.target.value)} autoComplete={assisted ? "off" : "name"} />
+                <input id="fullName" className={field} value={v.fullName} onChange={(e) => set("fullName", e.target.value)} autoComplete="off" />
                 <Err msg={errors["fullName"]} />
               </div>
               <div>
                 <label htmlFor="phone" className="mb-1.5 block font-semibold">{assisted ? "Applicant’s phone number" : "Phone number"} <span className="text-accent">*</span></label>
-                <input id="phone" type="tel" inputMode="tel" className={field} value={v.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" autoComplete={assisted ? "off" : "tel"} />
+                <input id="phone" type="tel" inputMode="tel" className={field} value={v.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" autoComplete="off" />
                 <Err msg={errors["phone"]} />
               </div>
               <div>
                 <label htmlFor="email" className="mb-1.5 block font-semibold">{assisted ? "Applicant Email" : "Account email"} <span className="text-accent">*</span></label>
-                <input id="email" type="email" required readOnly={!assisted} className={field} value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete={assisted ? "off" : "email"} />
-                {assisted ? <p className="mt-1.5 text-xs text-muted-foreground">Enter the email address of the person you are registering.</p> : null}
+                <input id="email" type="email" required className={field} value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="off" />
+                <p className="mt-1.5 text-xs text-muted-foreground">{assisted ? "Enter the email address of the person you are registering." : "Enter the verified email address for your account."}</p>
                 <Err msg={errors["email"]} />
               </div>
               <div>
@@ -774,8 +770,9 @@ function Join() {
           {step === 1 ? (
             <div className="grid gap-5">
               <div>
-                <label htmlFor="businessName" className="mb-1.5 block font-semibold">{v.membershipType === "coordinator" ? "Business / work" : "Business name"} <span className="font-normal text-muted-foreground">(optional)</span></label>
-                <input id="businessName" className={field} value={v.businessName} onChange={(e) => set("businessName", e.target.value)} />
+                <label htmlFor="businessName" className="mb-1.5 block font-semibold">Business name <span className="text-accent">*</span></label>
+                <input id="businessName" className={field} value={v.businessName} onChange={(e) => set("businessName", e.target.value)} required maxLength={120} aria-invalid={Boolean(errors["businessName"])} />
+                <Err msg={errors["businessName"]} />
               </div>
               <div><label htmlFor="registeredBusinessName" className="mb-1.5 block font-semibold">Registered business name <span className="font-normal text-muted-foreground">(optional)</span></label><input id="registeredBusinessName" className={field} value={v.registeredBusinessName} onChange={(e) => set("registeredBusinessName", e.target.value)} /><Err msg={errors["registeredBusinessName"]} /></div>
               <div><label htmlFor="registrationNumber" className="mb-1.5 block font-semibold">Business registration number <span className="font-normal text-muted-foreground">(optional)</span></label><input id="registrationNumber" className={field} value={v.registrationNumber} onChange={(e) => set("registrationNumber", e.target.value)} /><Err msg={errors["registrationNumber"]} /></div>

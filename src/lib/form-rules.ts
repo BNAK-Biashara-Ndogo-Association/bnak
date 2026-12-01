@@ -48,7 +48,7 @@ export const stepAboutSchema = z
   });
 
 export const stepBusinessSchema = z.object({
-  businessName: z.string().trim().max(120).optional(),
+  businessName: z.string({ required_error: "Enter your business name" }).trim().min(1, "Enter your business name").max(120),
   businessType: z.string().trim().min(2, "Choose your business category").max(60),
   premises: z.string().trim().min(2, "Choose where you work").max(40),
   county: z.string().trim().min(2, "Choose your county").max(60),

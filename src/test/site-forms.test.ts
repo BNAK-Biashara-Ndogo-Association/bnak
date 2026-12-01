@@ -12,7 +12,7 @@ const VALID = {
   turnoverRange: "KSh 50,000–100,000",
   idType: "National ID",
   idNumber: "01234567",
-  businessName: "",
+  businessName: "Grace Traders",
   businessType: "Food",
   premises: "Stall",
   county: "Nyeri",
@@ -25,6 +25,12 @@ const VALID = {
 };
 
 describe("Membership application rules", () => {
+  it("requires a business name and trims surrounding spaces", () => {
+    for (const businessName of [undefined, "", "   "]) {
+      expect(validateMembership({ ...VALID, businessName }).errors["businessName"]).toBe("Enter your business name");
+    }
+    expect(validateMembership({ ...VALID, businessName: " Grace Traders " }).data?.businessName).toBe("Grace Traders");
+  });
   it("accepts an omitted or blank estate, village or market", () => {
     for (const estate of [undefined, "", "   "]) {
       expect(validateMembership({ ...VALID, estate }).ok).toBe(true);

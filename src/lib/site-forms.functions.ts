@@ -83,11 +83,17 @@ export const submitMembership = createServerFn({ method: "POST" })
       const { error: documentError } = await client.storage.from("kyc-docs").createSignedUrl(path, 60);
       if (documentError) return { ok: false, errors: { form: "An ID document could not be found. Please upload it again." } };
     }
+    const phone = normalizePhone(d.phone);
+    if (profile.full_name !== d.fullName || normalizePhone(profile.phone) !== phone) {
+      const { error: updateError } = await client.from("profiles")
+        .update({ full_name: d.fullName, phone }).eq("id", context.userId).select("id").single();
+      if (updateError) return { ok: false, errors: { form: "Your name and phone could not be saved. Please try again." } };
+    }
     const { error } = await client.from("membership_applications").insert({
       id,
       user_id: context.userId,
-      full_name: profile.full_name,
-      business_name: d.businessName || null,
+      full_name: d.fullName,
+      business_name: d.businessName,
       registered_business_name: d.registeredBusinessName || null,
       registration_number: d.registrationNumber || null,
       turnover_range: d.turnoverRange,
@@ -95,7 +101,7 @@ export const submitMembership = createServerFn({ method: "POST" })
       coordinator_area: d.membershipType === "coordinator" ? d.coordinatorArea || null : null,
       coordinator_role: d.membershipType === "coordinator" ? d.coordinatorRole || null : null,
       certificate_path: d.membershipType === "genz" || d.membershipType === "micro" || d.membershipType === "farmers" ? null : d.certificatePath || null,
-      phone: normalizePhone(profile.phone),
+      phone,
       email: account.user.email,
       county: d.county,
       business_type: d.businessType,
@@ -277,7 +283,7 @@ export const submitAssistedMembership = createServerFn({ method: "POST" })
       user_id: null,
       registered_by: context.userId,
       full_name: d.fullName,
-      business_name: d.businessName || null,
+      business_name: d.businessName,
       registered_business_name: d.registeredBusinessName || null,
       registration_number: d.registrationNumber || null,
       turnover_range: d.turnoverRange,
