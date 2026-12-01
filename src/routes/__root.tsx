@@ -5,6 +5,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useLocation,
   useRouter,
   HeadContent,
   Scripts,
@@ -17,6 +18,7 @@ import appCss from "../styles.css?url";
 import { ChatWithUs, MobileTabBar, PageBackBar, SiteFooter, SiteHeader } from "@/components/site-layout";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountProvider } from "@/components/account-context";
+import { AdminHeader } from "@/components/admin-header";
 import { supabase } from "@/integrations/supabase/client";
 import { moduleLoadRecoveryScript, recoverCaughtModuleLoad } from "@/lib/module-load-recovery";
 import { Button } from "@/components/ui/button";
@@ -147,6 +149,10 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const adminSignIn = pathname === "/admin" || pathname === "/admin/";
+  const adminArea = !adminSignIn && pathname.startsWith("/admin/");
+  const publicLayout = !adminSignIn && !adminArea;
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -177,15 +183,12 @@ function RootComponent() {
       <AccountProvider user={user} loading={loading}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <div className="flex min-h-screen flex-col">
-        <SiteHeader />
-        <InstallPromptBanner />
+        {publicLayout ? <><SiteHeader /><InstallPromptBanner /></> : adminArea ? <AdminHeader /> : null}
         <main className="flex-1">
-          <PageBackBar />
+          {publicLayout && <PageBackBar />}
           <Outlet />
         </main>
-        <SiteFooter />
-        <MobileTabBar />
-        <ChatWithUs />
+        {publicLayout && <><SiteFooter /><MobileTabBar /><ChatWithUs /></>}
       </div>
       <Toaster position="top-center" richColors />
       </AccountProvider>

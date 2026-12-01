@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Loader2, Mail, MessageCircle, Phone, Search, X } from "lucide-react";
@@ -135,7 +135,6 @@ function ParcelAgentAdmin() {
     <>
       <PageHeader eyebrow="Administration" title="Agent applications" intro="Review parcel and cash applicants. Cash services require separate provider authorization." />
       <section className="mx-auto max-w-6xl px-5 py-10">
-        <div className="mb-5 flex justify-end"><Button variant="outline" asChild><Link to="/admin/operations">Membership & operations</Link></Button></div>
         <div className="rounded-2xl border bg-card p-4 md:p-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <label className="text-sm font-semibold sm:col-span-2 lg:col-span-2">Search applicants

@@ -1,9 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, ExternalLink, FileText, Loader2, MessageCircle, Search, ShieldCheck } from "lucide-react";
+import { Check, FileText, Loader2, MessageCircle, Search, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { PartnerCommissionReview } from "@/components/partner-commission-review";
@@ -209,7 +209,6 @@ function OperationsAdmin() {
       <section className="mx-auto max-w-6xl px-5 py-8 md:py-10">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <label className="relative block w-full max-w-md"><span className="sr-only">Search memberships, EAC applications and loans</span><Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" /><input className={`${inputClass} mt-0 pl-9`} placeholder="Search name, business, country or reference" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-          <Button variant="outline" asChild><Link to="/admin/parcel-agents">Agent administration <ExternalLink /></Link></Button>
         </div>
 
         <Tabs defaultValue="memberships">
