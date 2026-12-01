@@ -74,26 +74,14 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Button
-            id="mobile-whatsapp-button"
-            type="button"
-            variant="outline"
-            size="icon"
-            className="inline-flex h-10 w-10 shrink-0 rounded-full xl:hidden"
-            aria-label="WhatsApp Us"
-            aria-controls="whatsapp-service-dialog"
-            onClick={() => window.dispatchEvent(new Event(OPEN_WHATSAPP_EVENT))}
-          >
-            <MessageCircle className="h-5 w-5" aria-hidden="true" />
-          </Button>
-          <Button asChild variant="ghost" className="hidden xl:inline-flex"><Link to="/auth">{user ? "Account" : "Sign in"}</Link></Button>
-          {user ? <Button variant="ghost" disabled={signingOut} onClick={() => void signOut()} className="hidden xl:inline-flex">Sign out</Button> : null}
           <Link
             to="/join"
             className="hidden rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground transition-transform hover:-translate-y-0.5 sm:inline-block"
           >
             Join BNAK
           </Link>
+          <Button asChild variant="outline" className="hidden rounded-full sm:inline-flex"><Link to="/auth">{user ? "Account" : "Sign in"}</Link></Button>
+          {user ? <Button variant="ghost" disabled={signingOut} onClick={() => void signOut()} className="hidden xl:inline-flex">Sign out</Button> : null}
           <Button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -292,7 +280,7 @@ export function ChatWithUs() {
   }, []);
   const number = `254${SITE.whatsapp.replace(/\D/g, "").replace(/^0/, "")}`;
   return <>
-    {open ? <div id="whatsapp-service-dialog" role="dialog" aria-label="WhatsApp Us" className="fixed inset-x-4 top-[calc(3.75rem+env(safe-area-inset-top))] z-50 max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-2xl border bg-card p-4 shadow-xl xl:inset-x-auto xl:right-4 xl:top-auto xl:bottom-[4.5rem] xl:w-80 xl:max-h-[70vh]">
+    {open ? <div id="whatsapp-service-dialog" role="dialog" aria-label="WhatsApp Us" className="fixed right-4 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-50 max-h-[calc(100dvh-11rem)] w-[calc(100vw-2rem)] max-w-80 overflow-y-auto rounded-2xl border bg-card p-4 shadow-xl md:bottom-16 md:max-h-[70vh]">
       <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <p className="font-display font-bold text-primary">What can we help you with?</p>
         <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="rounded-full p-1 hover:bg-secondary"><X className="h-5 w-5" /></button>
@@ -308,7 +296,7 @@ export function ChatWithUs() {
       aria-controls="whatsapp-service-dialog"
       aria-label="WhatsApp Us"
       size="icon"
-      className="hidden xl:fixed xl:bottom-4 xl:right-4 xl:z-40 xl:inline-flex xl:h-10 xl:w-10 xl:rounded-full xl:p-0 xl:shadow-lg"
+      className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 h-11 w-11 rounded-full p-0 shadow-lg md:bottom-4"
     >
       <MessageCircle className="h-5 w-5" aria-hidden="true" />
     </Button>
