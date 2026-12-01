@@ -27,6 +27,10 @@ describe("Google registration return", () => {
     expect(googleRegistrationTarget({ kazi: "1" })).toBe("/kazi");
     expect(safeGoogleReturn("/kazi")).toBe("/kazi");
   });
+  it("returns regular sign-ins to their account without carrying query parameters", () => {
+    expect(safeGoogleReturn("/auth")).toBe("/auth");
+    expect(safeGoogleReturn("/auth?next=https://example.com")).toBe("/auth");
+  });
   it("rejects external and unknown return destinations", () => {
     for (const path of ["https://example.org", "//example.org", "/admin/operations", "/\\example.org", null]) expect(safeGoogleReturn(path)).toBe("/join");
   });

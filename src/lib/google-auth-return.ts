@@ -25,6 +25,7 @@ export function safeGoogleReturn(value: string | null) {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/join";
   const url = new URL(value, "https://bnak.invalid");
   if (url.origin !== "https://bnak.invalid") return "/join";
+  if (url.pathname === "/auth") return "/auth";
   if (url.pathname === "/kazi") return "/kazi";
   if (url.pathname === "/join") return googleRegistrationTarget({ tier: url.searchParams.get("tier") ?? undefined, who: parseRegistrationMode(url.searchParams.get("who")) });
   if (url.pathname === "/partners") return googleRegistrationTarget({ partner: url.searchParams.get("tier") ?? undefined });

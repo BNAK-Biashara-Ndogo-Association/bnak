@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/site-parts";
-import { SavedRegistrationChoice } from "@/components/saved-registration-choice";
+import { GoogleSignInButton } from "@/components/google-sign-in-button";
+import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components/saved-registration-choice";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/account-context";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +28,7 @@ import { ALL_MEMBERSHIP_TIERS, JOIN_MEMBERSHIP_TIERS, BUSINESS_CATEGORIES, COUNT
 import { PARTNERSHIP_FEES } from "@/lib/site-data";
 import { EAC_COUNTRIES, EAC_PACKAGES } from "@/lib/eac-rules";
 import { parseRegistrationMode, type RegistrationMode } from "@/lib/registration-mode";
+import { googleRegistrationTarget } from "@/lib/google-auth-return";
 import { clearDraft, loadDraft, newestKenyaDraft, saveDraft, type EacDraft, type KenyaDraft } from "@/lib/registration-draft";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useStepHistory } from "@/hooks/use-step-history";
@@ -200,6 +202,8 @@ function Join() {
   const [mathAnswer, setMathAnswer] = useState("");
   useStepHistory(step, setStep, "bnakJoinStep");
   const [errors, setErrors] = useState<FieldErrors>({});
+  const validationFocus = useRef<string | null>(null);
+  const guestTier = user ? undefined : search.tier;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [paymentSession, setPaymentSession] = useState<MpesaPaymentSession | null>(null);
@@ -291,7 +295,12 @@ function Join() {
     }
     void restore();
     return () => { current = false; };
-  }, [user?.id, assisted]);
+  }, [user?.id, assisted, guestTier]);
+  useEffect(() => {
+    const id = validationFocus.current;
+    validationFocus.current = null;
+    if (id) document.getElementById(id)?.focus();
+  }, [errors, step]);
   useEffect(() => {
     if (!user || !applicationId || choosing || done || draftChoicePending || v === freshValues || !restored.current) return;
     const snapshot: KenyaDraft = { kind: "kenya", applicationId, tier: v.membershipType, step, values: { ...v }, savedAt: Date.now(), pendingSync: true };
@@ -361,7 +370,7 @@ function Join() {
   }
 
   async function discardRegistration() {
-    if (busy || !window.confirm("Discard this registration and go home? Your draft will be cleared. Existing applications and payments are kept.")) return;
+    if (busy) return;
     setBusy(true);
     restored.current = false;
     const previousDraft = draftRef.current;
@@ -383,7 +392,8 @@ function Join() {
       clearDraft("kenya", draftOwner);
     }
     if (!assisted) sessionStorage.removeItem("bnak-membership-category");
-    await navigate({ to: "/", replace: true });
+    try { await navigate({ to: "/", replace: true }); }
+    finally { setBusy(false); }
   }
 
   function continueSaved() {
@@ -411,7 +421,13 @@ function Join() {
     if (!v.firstName.trim()) nameErrors["firstName"] = "Enter the first name";
     if (!v.secondName.trim()) nameErrors["secondName"] = "Enter the second name";
     if (Object.keys(nameErrors).length === 0) return result;
-    return { ok: false, errors: { ...result.errors, ...nameErrors, fullName: "" } };
+    return { ok: false, errors: { ...nameErrors, ...result.errors, fullName: "" } };
+  }
+
+  function showValidationErrors(nextErrors: FieldErrors) {
+    validationFocus.current = Object.keys(nextErrors).find((key) => nextErrors[key]) ?? null;
+    if (validationFocus.current === "fullName") validationFocus.current = "secondName";
+    setErrors(nextErrors);
   }
 
   function next() {
@@ -424,7 +440,7 @@ function Join() {
       if (!assisted && !matchesAccount) emailError = "Enter the verified email address for your account.";
     }
     if (!r.ok || !registration.ok || emailError) {
-      setErrors({ ...r.errors, ...registration.errors, ...(emailError ? { email: emailError } : {}) });
+      showValidationErrors({ ...r.errors, ...registration.errors, ...(emailError ? { email: emailError } : {}) });
       toast.error("Please complete the highlighted fields");
       return;
     }
@@ -439,7 +455,7 @@ function Join() {
   function confirmAssistedPackage() {
     const registration = validateWith(businessRegistrationSchema, v);
     if (!registration.ok) {
-      setErrors(registration.errors);
+      showValidationErrors(registration.errors);
       return;
     }
     const nextValues = { ...v, assistedPackagePending: false };
@@ -478,7 +494,7 @@ function Join() {
     const about = validateAbout();
     const local = validateMembership({ ...v, fullName });
     if (!about.ok || !local.ok) {
-      setErrors({ ...local.errors, ...about.errors });
+      showValidationErrors({ ...about.errors, ...local.errors });
       const invalidStep = !about.ok ? 0
         : !validateWith(stepBusinessSchema, v).ok || !validateWith(assisted ? businessKycSchema : businessRegistrationSchema, v).ok ? 1 : 2;
       if (assisted && invalidStep === 2 && !validateWith(businessRegistrationSchema, v).ok) set("assistedPackagePending", true);
@@ -506,7 +522,7 @@ function Join() {
         setApplicationId(res.id);
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
       } else {
-        setErrors(res.errors);
+        showValidationErrors(res.errors);
         if (res.errors["email"]) {
           setStep(0);
           saveStep(0);
@@ -522,7 +538,14 @@ function Join() {
   function choosePackage(id: string) {
     const selectedTier = getMembershipTier(id);
     if (!selectedTier) return;
-    if (!user) { void navigate({ to: "/auth", search: who === "other" ? { assist: "1", tier: id } : { who: "self", tier: id } }); return; }
+    if (!user) {
+      if (assisted) { void navigate({ to: "/auth", search: { assist: "1", tier: id } }); return; }
+      setV({ ...EMPTY, membershipType: id });
+      setChoosing(false);
+      void navigate({ to: "/join", search: { who: "self", tier: id } });
+      window.scrollTo({ top: 0 });
+      return;
+    }
     const values = { ...v, membershipType: id };
     const registration = step === 2 ? validateWith(businessRegistrationSchema, values) : null;
     const nextStep = registration && !registration.ok ? 1 : step;
@@ -541,7 +564,7 @@ function Join() {
   const displayedStep = assisted && step === 2 && !v.assistedPackagePending ? 3 : step;
   if (draftChoicePending && !choosing && savedKenya) return <SavedRegistrationChoice
     packageName={getMembershipTier(savedKenya.tier)?.name ?? savedKenya.tier} step={displayedStep} totalSteps={assisted ? ASSISTED_STEPS.length : STEPS.length} busy={busy}
-    onContinue={continueSaved} onDiscard={() => void discardRegistration()} {...(!assisted ? { onSwitch: () => setChoosing(true) } : {})}
+    onContinue={continueSaved} onDiscard={discardRegistration} {...(!assisted ? { onSwitch: () => setChoosing(true) } : {})}
   />;
   if (choosing) return <>
     <PageHeader eyebrow="Join BNAK" title="Choose your membership" intro="Tap the package that fits your business to start your account and KYC registration." />
@@ -589,7 +612,7 @@ function Join() {
     </section> : <section className="mx-auto max-w-3xl px-5 py-8">
       <div className="grid gap-3 sm:grid-cols-2">
         {JOIN_MEMBERSHIP_TIERS.map((t) => {
-          const selected = v.membershipType === t.id;
+          const selected = (user ? v.membershipType : search.tier) === t.id;
           return (
             <Button
               key={t.id}
@@ -633,14 +656,16 @@ function Join() {
     </section>
   </>;
   if (!user) return <>
-    <PageHeader eyebrow="Join BNAK" title="Start with your own account" intro="Create an account and confirm your email, then complete the same 3 simple registration steps." />
+    <PageHeader eyebrow="Join BNAK" title="Start with your own account" intro="Continue with Google or email to complete your membership registration." />
     <section className="mx-auto grid max-w-lg gap-4 px-5 py-10">
       <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-secondary p-4" aria-live="polite">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="h-5 w-5" /></span>
         <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</p><p className="font-display text-xl font-bold text-primary">{tier?.name} · {tier?.price}</p></div>
       </div>
-      <Button asChild className="h-12"><Link to="/auth" search={{ who: "self", tier: v.membershipType }}>Create my account</Link></Button>
-      <Button variant="outline" onClick={() => setChoosing(true)}>Change Package</Button>
+      <GoogleSignInButton destination={googleRegistrationTarget({ who: "self", tier: v.membershipType })} signUp />
+      <Button asChild className="h-12"><Link to="/auth" search={{ who: "self", tier: v.membershipType }}>Create my account with email</Link></Button>
+      <Button asChild variant="link"><Link to="/auth" search={{ tier: v.membershipType }}>Already have an account? Sign in</Link></Button>
+      <Button asChild variant="outline"><Link to="/join" search={{ who: "self" }} replace>Change package</Link></Button>
     </section>
   </>;
 
@@ -700,9 +725,9 @@ function Join() {
         <div className="mb-3 h-2 overflow-hidden rounded-full bg-secondary">
           <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${((displayedStep + 1) / steps.length) * 100}%` }} />
         </div>
-        <ol className={`mb-8 grid gap-2 ${assisted ? "grid-cols-4" : "grid-cols-3"}`}>
+        <ol aria-label="Registration progress" className={`mb-8 grid gap-2 ${assisted ? "grid-cols-4" : "grid-cols-3"}`}>
           {steps.map(({ title, Icon }, i) => (
-            <li key={title} className={`flex flex-col items-center gap-1.5 rounded-xl p-2 text-center text-xs font-semibold ${i === displayedStep ? "text-primary" : i < displayedStep ? "text-primary/70" : "text-muted-foreground"}`}>
+            <li key={title} aria-current={i === displayedStep ? "step" : undefined} className={`flex flex-col items-center gap-1.5 rounded-xl p-2 text-center text-xs font-semibold ${i === displayedStep ? "text-primary" : i < displayedStep ? "text-primary/70" : "text-muted-foreground"}`}>
               <span className={`flex h-10 w-10 items-center justify-center rounded-full ${i <= displayedStep ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>
                 {i < displayedStep ? <Check className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
               </span>
@@ -745,7 +770,7 @@ function Join() {
                 <p className="mt-1.5 text-xs text-muted-foreground">Already selected. You do not need to choose your country again.</p>
                 <Err msg={errors["country"]} />
               </div>
-              <fieldset>
+              <fieldset id="gender" tabIndex={-1}>
                 <legend className="mb-2 font-semibold">Sex <span className="text-accent">*</span></legend>
                 <div className="grid grid-cols-2 gap-2">
                   {GENDER_OPTIONS.map((g) => (
@@ -754,7 +779,7 @@ function Join() {
                 </div>
                 <Err msg={errors["gender"]} />
               </fieldset>
-              <fieldset>
+              <fieldset id="ageGroup" tabIndex={-1}>
                 <legend className="mb-2 font-semibold">Age bracket <span className="text-accent">*</span></legend>
                 <div className="grid grid-cols-3 gap-2">
                   {AGE_OPTIONS.map((a) => (
@@ -763,7 +788,7 @@ function Join() {
                 </div>
                 <Err msg={errors["ageGroup"]} />
               </fieldset>
-              <fieldset>
+              <fieldset id="idType" tabIndex={-1}>
                 <legend className="mb-2 font-semibold">ID type <span className="text-accent">*</span></legend>
                 <div className="grid grid-cols-3 gap-2">
                   {ID_TYPES.map((t) => (
@@ -915,7 +940,7 @@ function Join() {
           ) : null}
 
           <div className="mt-6 flex justify-end">
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void discardRegistration()} className="text-muted-foreground">Discard draft &amp; go home</Button>
+            <DiscardRegistrationButton variant="ghost" size="sm" disabled={busy} onDiscard={discardRegistration} className="text-muted-foreground" />
           </div>
           <div className="mt-2 flex gap-3">
             {step > 0 ? (

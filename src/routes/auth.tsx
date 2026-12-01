@@ -66,6 +66,8 @@ function Account() {
   const queryClient = useQueryClient();
   const startPayment = useServerFn(startMembershipMpesaPayment);
   const assisting = assist === "1" || who === "other";
+  const hasRegistrationTarget = Boolean(tier || eac || partner || kazi || who || assisting);
+  const membershipPackage = tier ? getMembershipTier(tier) : undefined;
   const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot" | "emailcode">(accountModeForRegistration(who));
   const mode = assisting ? "signin" : accountMode;
   const [values, setValues] = useState({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
@@ -104,7 +106,7 @@ function Account() {
 
   function changeMode(next: typeof mode) {
     setMode(next); setError(""); setNotice(""); setCode("");
-    setValues({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
+    setValues((previous) => ({ ...previous, password: "", confirmPassword: "" }));
   }
 
   async function goToRegistration() {
@@ -174,7 +176,7 @@ function Account() {
           if (!/^\d{6,8}$/.test(token)) throw new Error("Enter the code from your email");
           const { error: codeError } = await supabase.auth.verifyOtp({ email: values.email, token, type: "email" });
           if (codeError) throw codeError;
-          await goToRegistration();
+          if (hasRegistrationTarget) await goToRegistration();
         }
       } else if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(values.email, { redirectTo: `${window.location.origin}/reset-password` });
@@ -183,7 +185,7 @@ function Account() {
       } else {
         const { error: signinError } = await supabase.auth.signInWithPassword({ email: values.email, password: values.password });
         if (signinError) throw signinError;
-        await goToRegistration();
+        if (hasRegistrationTarget) await goToRegistration();
       }
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Please try again"); }
     finally { setBusy(false); }
@@ -223,7 +225,7 @@ function Account() {
         <p className="font-semibold">Signed in as {user.email}</p>
         <Button size="lg" onClick={() => void goToRegistration()}>Continue registration <ArrowRight /></Button>
         <Button variant="outline" onClick={() => void signOut()}>Sign out</Button>
-      </div> : user && mode === "signin" ? <div className="grid gap-4">
+      </div> : user ? <div className="grid gap-4">
         <p className="font-semibold">Signed in as {user.email}</p>
         {user ? <MemberMembershipPanel userId={user.id} profile={memberProfile} /> : null}
         <p className="text-sm text-muted-foreground">Email confirmed. Complete KYC and a verified membership payment activate your membership.</p>
@@ -234,12 +236,16 @@ function Account() {
         <Button asChild variant="outline"><Link to="/join" search={{ who: "other", ...(tier ? { tier } : {}) }}><UserPlus /> Register someone else</Link></Button>
         <Button variant="outline" onClick={() => void signOut()}>Sign out</Button>
       </div> : <>
+        {membershipPackage && !assisting && !eac && !partner && !kazi && <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-secondary p-4 text-sm">
+          <div><span className="block text-xs text-muted-foreground">Selected membership</span><strong className="text-primary">{membershipPackage.name}</strong></div>
+          <span className="font-bold text-primary">{membershipPackage.price}</span>
+        </div>}
         {!assisting && mode !== "verify" && mode !== "forgot" && mode !== "emailcode" ? <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
           <Button variant={mode === "signin" ? "default" : "ghost"} aria-pressed={mode === "signin"} onClick={() => changeMode("signin")} className="h-11">Sign in</Button>
           <Button variant={creating ? "default" : "ghost"} aria-pressed={creating} onClick={() => changeMode("create")} className="h-11">Create account</Button>
         </div> : null}
         {mode === "signin" || mode === "create" ? <div className="mb-6 grid gap-4">
-          <GoogleSignInButton destination={googleRegistrationTarget({ tier, eac, eacCountry, partner, kazi, who: assisting ? "other" : who })} disabled={busy} />
+          <GoogleSignInButton destination={mode === "signin" && !hasRegistrationTarget ? "/auth" : googleRegistrationTarget({ tier, eac, eacCountry, partner, kazi, who: assisting ? "other" : who })} disabled={busy} signUp={creating} />
           <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or continue with email<span className="h-px flex-1 bg-border" /></div>
         </div> : null}
         <form onSubmit={(event) => void submit(event)} className="grid gap-4">

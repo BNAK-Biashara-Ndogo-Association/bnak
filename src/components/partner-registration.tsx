@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Download, Loader2, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SavedRegistrationChoice } from "@/components/saved-registration-choice";
+import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components/saved-registration-choice";
 import { useAccount } from "@/components/account-context";
 import { MpesaPhoneChoice } from "@/components/mpesa-phone-choice";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
@@ -69,11 +69,11 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
   const pay = useServerFn(startPartnerPayment);
 
   const selected = PARTNERSHIP_FEES.find((f) => f.id === tier);
-  function discardRegistration() {
-    if (busy || !window.confirm("Discard this registration and go home? Your draft will be cleared. Existing applications and payments are kept.")) return;
+  async function discardRegistration() {
+    if (busy) return;
     localStorage.removeItem(PARTNER_DRAFT_KEY);
     setTier(null);
-    void navigate({ to: "/", replace: true });
+    await navigate({ to: "/", replace: true });
   }
   if (loading) return <p className="mt-5 text-sm text-muted-foreground">Loading…</p>;
   if (draftChoicePending && selected) return <SavedRegistrationChoice packageName={partnerTierName(savedTier ?? tier ?? "county")}
@@ -177,7 +177,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
         </fieldset>
         <p className="text-sm text-muted-foreground">Commission, sales verification and payment terms are set on each BNAK KAZI listing, not here.</p>
         <p className="text-sm text-muted-foreground">No document uploads needed.</p>
-        <Button type="button" variant="ghost" disabled={busy} onClick={discardRegistration}>Discard draft &amp; go home</Button>
+        <DiscardRegistrationButton variant="ghost" disabled={busy} onDiscard={discardRegistration} />
         {message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null}
         <Button type="submit" size="lg" className="h-12" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}Continue to payment</Button>
       </form>

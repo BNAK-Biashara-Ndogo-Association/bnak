@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Info, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SavedRegistrationChoice } from "@/components/saved-registration-choice";
+import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components/saved-registration-choice";
 import { useStepHistory } from "@/hooks/use-step-history";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useAccount } from "@/components/account-context";
@@ -116,11 +116,11 @@ function EacPage() {
     saveDraft(user.id, { kind: "eac", applicationId: submissionId.current, package: chosen ?? search.package ?? null, country: form["country"] ?? "", step, form, docs, missing, savedAt: Date.now() });
   }, [user?.id, restoredOwner, form, docs, missing, step, chosen, draftChoicePending, choosingPackage]);
 
-  function discardRegistration() {
-    if (busy || !window.confirm("Discard this registration and go home? Your draft will be cleared. Existing applications and payments are kept.")) return;
+  async function discardRegistration() {
+    if (busy) return;
     awaitingFreshInput.current = true;
     if (user) clearDraft("eac", user.id);
-    void navigate({ to: "/", replace: true });
+    await navigate({ to: "/", replace: true });
   }
 
   function nextStep() {
@@ -269,7 +269,7 @@ function EacPage() {
       </> : null}
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={() => setChoosingPackage(true)}>Change package</Button><Button type="button" variant="ghost" disabled={busy} onClick={discardRegistration}>Discard draft &amp; go home</Button></div>
+      <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={() => setChoosingPackage(true)}>Change package</Button><DiscardRegistrationButton variant="ghost" disabled={busy} onDiscard={discardRegistration} /></div>
       <div className="flex gap-3">
         {step > 0 ? <Button type="button" variant="outline" className="h-12" onClick={() => { setError(""); setStep((current) => current - 1); }}><ChevronLeft /> Back</Button> : null}
         {step < 2 ? <Button type="button" size="lg" className="h-12 flex-1" onClick={nextStep}>Continue <ChevronRight /></Button> : <Button type="submit" size="lg" className="h-14 flex-1" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null} Submit EAC application</Button>}

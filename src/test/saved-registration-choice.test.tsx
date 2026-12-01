@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen, cleanup } from "@testing-library/react";
+import { fireEvent, render, screen, cleanup, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SavedRegistrationChoice } from "@/components/saved-registration-choice";
 
@@ -14,10 +14,17 @@ describe("saved registration decisions", () => {
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onDiscard).not.toHaveBeenCalled();
   });
-  it("discards only through the explicit discard and go home decision", () => {
+  it("uses one confirmation before discarding and going home", async () => {
     const onContinue = vi.fn(), onDiscard = vi.fn(), onSwitch = vi.fn();
     render(<SavedRegistrationChoice packageName="County Market Partner" onContinue={onContinue} onDiscard={onDiscard} onSwitch={onSwitch} />);
     fireEvent.click(screen.getByRole("button", { name: "Discard draft & go home" }));
+    expect(screen.getAllByRole("alertdialog", { name: "Discard this draft?" })).toHaveLength(1);
+    expect(onDiscard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep draft" }));
+    expect(onDiscard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft & go home" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard and go home" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(onDiscard).toHaveBeenCalledTimes(1);
     expect(onContinue).not.toHaveBeenCalled();
     expect(onSwitch).not.toHaveBeenCalled();
