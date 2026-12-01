@@ -56,17 +56,17 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b bg-background/92 backdrop-blur">
       <div className="brand-rule h-1 w-full" />
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-1 sm:px-5 xl:flex xl:justify-between xl:gap-4">
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-1 sm:px-5 lg:flex lg:justify-between lg:gap-2 xl:gap-4">
         <Wordmark />
 
-        <nav className="hidden items-center gap-1 xl:flex" aria-label="Main">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
           {NAV.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="rounded-full px-2.5 py-2 text-sm font-medium text-foreground/80 transition-colors hover:bg-secondary hover:text-primary 2xl:px-3.5"
+              className="rounded-full px-1 py-2 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-secondary hover:text-primary xl:px-2.5 xl:text-sm 2xl:px-3.5"
               activeOptions={{ exact: item.to === "/" }}
-              activeProps={{ className: "rounded-full bg-primary px-2.5 py-2 text-sm font-bold text-primary-foreground 2xl:px-3.5" }}
+              activeProps={{ className: "rounded-full bg-primary px-1 py-2 text-[11px] font-bold text-primary-foreground xl:px-2.5 xl:text-sm 2xl:px-3.5" }}
             >
               {item.label}
             </Link>
@@ -85,7 +85,7 @@ export function SiteHeader() {
           <Button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border xl:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -98,7 +98,7 @@ export function SiteHeader() {
       </div>
 
       {open ? (
-        <nav className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain border-t bg-background px-5 pb-24 xl:hidden md:pb-4" id="mobile-menu" aria-label="Mobile menu">
+        <nav className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain border-t bg-background px-5 pb-24 lg:hidden md:pb-4" id="mobile-menu" aria-label="Mobile menu">
           <p className="pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Where would you like to go?</p>
           <ul className="grid grid-cols-2 gap-2 pt-2">
             {NAV.map(({ to, label, hint, Icon }) => (

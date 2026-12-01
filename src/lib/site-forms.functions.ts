@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ownsDocument } from "@/lib/account-rules";
+import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE, membershipSubmissionAction } from "@/lib/membership-application-rules";
 import { agentSchema, contactSchema, formatIssues, membershipSchema, normalizePhone, type FieldErrors } from "./form-rules";
 import { professionalLoanSchema, LOAN_FILE_TYPES, LOAN_MAX_FILE_BYTES, validLoanFileHeader } from "./loan-rules";
 import { z } from "zod";
@@ -67,16 +68,29 @@ export const submitMembership = createServerFn({ method: "POST" })
       console.error("Membership profile unavailable to its owner", profileError?.code ?? "no_visible_row");
       return { ok: false, errors: { form: "Your account details could not be loaded. Please try again." } };
     }
-    const { data: existing } = await client.from("membership_applications")
+    const { data: existingRetry, error: retryError } = await client.from("membership_applications")
       .select("id,bnak_member_number,membership_type,payment_status")
-      .eq("user_id", context.userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (existing) {
+      .eq("user_id", context.userId).eq("id", id).maybeSingle();
+    if (retryError) {
+      console.error("Membership retry check failed", retryError.message);
+      return { ok: false, errors: { form: "We could not check your membership application. Please try again." } };
+    }
+    if (existingRetry) {
       return {
         ok: true,
-        id: existing.id,
-        membershipType: existing.membership_type,
-        ...(existing.bnak_member_number ? { memberNumber: existing.bnak_member_number } : {}),
+        id: existingRetry.id,
+        membershipType: existingRetry.membership_type,
+        ...(existingRetry.bnak_member_number ? { memberNumber: existingRetry.bnak_member_number } : {}),
       };
+    }
+    const { data: existing, error: existingError } = await client.from("membership_applications")
+      .select("id").eq("user_id", context.userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (existingError) {
+      console.error("Existing membership application check failed", existingError.message);
+      return { ok: false, errors: { form: "We could not check your membership application. Please try again." } };
+    }
+    if (membershipSubmissionAction(existing?.id ?? null, id) === "already-exists") {
+      return { ok: false, errors: { form: EXISTING_MEMBERSHIP_APPLICATION_MESSAGE } };
     }
     for (const path of d.certificatePath ? [d.certificatePath] : []) {
       if (!ownsDocument(context.userId, path)) return { ok: false, errors: { form: "Add ID documents belonging to this account." } };
@@ -123,12 +137,17 @@ export const submitMembership = createServerFn({ method: "POST" })
         const { data: saved } = await client.from("membership_applications")
           .select("id,bnak_member_number,membership_type")
           .eq("user_id", context.userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
-        if (saved) return {
-          ok: true,
-          id: saved.id,
-          membershipType: saved.membership_type,
-          ...(saved.bnak_member_number ? { memberNumber: saved.bnak_member_number } : {}),
-        };
+        if (saved) {
+          if (membershipSubmissionAction(saved.id, id) === "already-exists") {
+            return { ok: false, errors: { form: EXISTING_MEMBERSHIP_APPLICATION_MESSAGE } };
+          }
+          return {
+            ok: true,
+            id: saved.id,
+            membershipType: saved.membership_type,
+            ...(saved.bnak_member_number ? { memberNumber: saved.bnak_member_number } : {}),
+          };
+        }
       }
       console.error("membership insert failed", error.message);
       return { ok: false, errors: { form: "We could not save your application. Please try again or call us." } };

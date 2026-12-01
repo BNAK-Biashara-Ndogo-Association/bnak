@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { JOIN_MEMBERSHIP_TIERS, getMembershipTier } from "@/lib/site-data";
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
+import { membershipSubmissionAction } from "@/lib/membership-application-rules";
 
 describe("membership categories and upgrades", () => {
   it("charges Farmers KSh 500", () => expect(getMembershipTier("farmers")?.amount).toBe(500));
@@ -12,6 +13,12 @@ describe("membership categories and upgrades", () => {
   it("never offers a downgrade or equal-price upgrade from Startup or Growth", () => {
     expect(upgradeOptions("startup")).toEqual([]);
     expect(upgradeOptions("growth")).toEqual([]);
+  });
+  it("allows retrying the same application but blocks another package submission", () => {
+    const applicationId = "8b4dd38b-2d53-4de4-bf4c-67c83916e071";
+    expect(membershipSubmissionAction(applicationId, applicationId)).toBe("retry");
+    expect(membershipSubmissionAction(applicationId, "f0d1d1b3-167f-4be4-a01b-b92fa5532b74")).toBe("already-exists");
+    expect(membershipSubmissionAction(null, applicationId)).toBe("create");
   });
   it("charges KSh 500 for Coordinator status", () => expect(COORDINATOR_FEE).toBe(500));
 });

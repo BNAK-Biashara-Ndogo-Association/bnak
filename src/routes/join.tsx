@@ -37,6 +37,7 @@ import { submitAssistedMembership, submitMembership } from "@/lib/site-forms.fun
 import { clearAssistedKycDraft, clearKenyaKycDraft, getAssistedKycDraft, getKenyaKycDraft, saveAssistedKycDraft, saveKenyaKycDraft } from "@/lib/registration.functions";
 import { startMembershipMpesaPayment } from "@/lib/mpesa.functions";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
+import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE } from "@/lib/membership-application-rules";
 
 export const Route = createFileRoute("/join")({
   staticData: { sitemap: true },
@@ -194,6 +195,7 @@ function Join() {
   const [eacCountry, setEacCountry] = useState<string>(EAC_COUNTRIES[0]);
   /** The signed-in helper tracks KYC for the person being registered. */
   const assisted = who === "other";
+  const membershipUserId = user?.id;
   const draftOwner = user ? (assisted ? `${user.id}:other` : user.id) : "";
   const [v, setV] = useState<Values>({ ...EMPTY, membershipType: start });
   const fullName = [v.firstName.trim(), v.secondName.trim()].filter(Boolean).join(" ");
@@ -214,6 +216,7 @@ function Join() {
   const [savedKenya, setSavedKenya] = useState<KenyaDraft | null>(null);
   const [draftChoicePending, setDraftChoicePending] = useState(false);
   const [savedEac, setSavedEac] = useState<EacDraft | null>(null);
+  const [existingMembership, setExistingMembership] = useState<"checking" | "none" | "exists" | "error">("checking");
   const restored = useRef(false);
   const activeDraftOwner = useRef(draftOwner);
   const draftRef = useRef<KenyaDraft | null>(null);
@@ -222,6 +225,25 @@ function Join() {
   useEffect(() => {
     setSavedEac(user ? loadDraft("eac", user.id) : null);
   }, [user?.id]);
+  useEffect(() => {
+    let current = true;
+    if (!membershipUserId || assisted) {
+      setExistingMembership("none");
+      return () => { current = false; };
+    }
+    setExistingMembership("checking");
+    void supabase.from("membership_applications").select("id").eq("user_id", membershipUserId).limit(1).maybeSingle()
+      .then(({ data, error }) => {
+        if (!current) return;
+        if (error) {
+          console.error("Existing membership application lookup failed", error.message);
+          setExistingMembership("error");
+          return;
+        }
+        setExistingMembership(data ? "exists" : "none");
+      });
+    return () => { current = false; };
+  }, [membershipUserId, assisted]);
   useEffect(() => {
     let current = true;
     restored.current = false;
@@ -560,7 +582,19 @@ function Join() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (loading || (user && !applicationId)) return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-primary" aria-label="Loading account" /></div>;
+  if (loading || (user && !applicationId) || (user && !assisted && existingMembership === "checking")) return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-primary" aria-label="Loading account" /></div>;
+  if (user && !assisted && existingMembership === "error") return <section className="mx-auto grid max-w-xl gap-4 px-5 py-12 text-center">
+    <h1 className="font-display text-2xl font-bold text-primary">We couldn’t check your membership</h1>
+    <p role="alert" className="text-muted-foreground">To avoid creating a duplicate membership, open your account to review your application or try again later.</p>
+    <Button asChild><Link to="/auth">Open my BNAK account</Link></Button>
+  </section>;
+  if (user && !assisted && !eac && existingMembership === "exists") return <section className="mx-auto grid max-w-xl gap-4 px-5 py-12 text-center">
+    <h1 className="font-display text-2xl font-bold text-primary">You already have a membership application</h1>
+    <p className="text-muted-foreground">{EXISTING_MEMBERSHIP_APPLICATION_MESSAGE} Upgrade options appear once your membership is active.</p>
+    <Button asChild><Link to="/auth">Manage my membership</Link></Button>
+    <Button asChild variant="outline"><Link to="/member/eac">Register for separate EAC support</Link></Button>
+    <Button asChild variant="ghost"><Link to="/join" search={{ who: "other" }}>Register someone else</Link></Button>
+  </section>;
   const displayedStep = assisted && step === 2 && !v.assistedPackagePending ? 3 : step;
   if (draftChoicePending && !choosing && savedKenya) return <SavedRegistrationChoice
     packageName={getMembershipTier(savedKenya.tier)?.name ?? savedKenya.tier} step={displayedStep} totalSteps={assisted ? ASSISTED_STEPS.length : STEPS.length} busy={busy}
