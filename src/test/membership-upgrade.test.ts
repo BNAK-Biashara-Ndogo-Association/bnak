@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { JOIN_MEMBERSHIP_TIERS, getMembershipTier } from "@/lib/site-data";
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
-import { membershipSubmissionAction } from "@/lib/membership-application-rules";
+import { membershipApplicationPaymentAction, membershipSubmissionAction, primaryMembershipApplication } from "@/lib/membership-application-rules";
 
 describe("membership categories and upgrades", () => {
   it("charges Farmers KSh 500", () => expect(getMembershipTier("farmers")?.amount).toBe(500));
@@ -19,6 +19,17 @@ describe("membership categories and upgrades", () => {
     expect(membershipSubmissionAction(applicationId, applicationId)).toBe("retry");
     expect(membershipSubmissionAction(applicationId, "f0d1d1b3-167f-4be4-a01b-b92fa5532b74")).toBe("already-exists");
     expect(membershipSubmissionAction(null, applicationId)).toBe("create");
+  });
+  it("blocks payment for an extra tier when a paid membership already exists", () => {
+    const paidGenZ = { id: "paid-genz", payment_status: "recorded", membership_expires_at: "2027-12-01T00:00:00.000Z" };
+    const pendingMicro = { id: "pending-micro", payment_status: "pending", membership_expires_at: null };
+    expect(primaryMembershipApplication([pendingMicro, paidGenZ])).toEqual(paidGenZ);
+    expect(membershipApplicationPaymentAction(paidGenZ, paidGenZ.id, new Date("2026-12-01T00:00:00.000Z"))).toBe("unavailable");
+    expect(membershipApplicationPaymentAction(pendingMicro, paidGenZ.id)).toBe("additional");
+  });
+  it("keeps payment available for the one primary unpaid application", () => {
+    const pendingGenZ = { id: "pending-genz", payment_status: "pending", membership_expires_at: null };
+    expect(membershipApplicationPaymentAction(pendingGenZ, pendingGenZ.id)).toBe("pay");
   });
   it("charges KSh 500 for Coordinator status", () => expect(COORDINATOR_FEE).toBe(500));
 });

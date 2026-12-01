@@ -1,5 +1,6 @@
 import { isReferrerInvalidError, REFERRER_INVALID_MESSAGE } from "@/lib/referral-rules";
 import { membershipBenefitsUnlocked, membershipCanPay } from "@/lib/membership-status";
+import { primaryMembershipApplication } from "@/lib/membership-application-rules";
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -21,6 +22,20 @@ export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
       // The applicant's own application, or one this helper registered for them.
       .eq("id", data.applicationId).or(`user_id.eq.${context.userId},registered_by.eq.${context.userId}`).maybeSingle();
     if (error || !application) return { ok: false as const, code: "not_found" as const, message: "Your membership application could not be found." };
+    if (application.user_id === context.userId) {
+      const { data: ownedApplications, error: membershipCheckError } = await context.supabase.from("membership_applications")
+        .select("id,payment_status")
+        .eq("user_id", context.userId)
+        .order("created_at", { ascending: false });
+      if (membershipCheckError) {
+        console.error("Existing membership application check failed", membershipCheckError.message);
+        return { ok: false as const, code: "storage" as const, message: "We couldn’t verify your existing membership. No payment was requested; please try again." };
+      }
+      const primaryApplication = primaryMembershipApplication(ownedApplications ?? []);
+      if (primaryApplication && primaryApplication.id !== application.id) {
+        return { ok: false as const, code: "already_paid" as const, message: "Your account already has a primary membership application. Manage payment, renewal or eligible upgrades from that application instead of paying for another package." };
+      }
+    }
     if (!membershipCanPay(application)) return { ok: false as const, code: "already_paid" as const, message: "Your membership is active. Renewal opens 30 days before it expires." };
     const tier = getMembershipTier(application.membership_type);
     if (!tier) return { ok: false as const, code: "invalid" as const, message: "The selected membership package is unavailable." };

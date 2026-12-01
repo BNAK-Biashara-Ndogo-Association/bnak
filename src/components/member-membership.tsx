@@ -14,7 +14,8 @@ import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
 import { BUSINESS_TYPES, COUNTIES, getMembershipTier } from "@/lib/site-data";
 import { createMembershipCard, createMembershipCertificate, downloadCertificate, downloadMembershipCard } from "@/lib/membership-certificate";
-import { daysUntilExpiry, MEMBERSHIP_STATUS_LABEL, membershipBenefitsUnlocked, membershipCanPay, membershipStatus, type MembershipStatus } from "@/lib/membership-status";
+import { daysUntilExpiry, MEMBERSHIP_STATUS_LABEL, membershipBenefitsUnlocked, membershipStatus, type MembershipStatus } from "@/lib/membership-status";
+import { membershipApplicationPaymentAction, primaryMembershipApplication } from "@/lib/membership-application-rules";
 
 type Row = Pick<Tables<"membership_applications">, "id" | "membership_type" | "status" | "payment_status" | "created_at" | "membership_expires_at" | "full_name" | "id_number" | "business_name" | "business_type" | "county" | "constituency" | "ward" | "estate" | "phone" | "email" | "is_coordinator" | "coordinator_expires_at" | "turnover_range">;
 type Profile = { full_name: string; phone: string; bnak_member_number: string | null };
@@ -95,7 +96,7 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
       </> : <p className="mt-2 max-w-lg text-sm text-muted-foreground">Finish your registration to see your membership details here.</p>}
     </section>
   </>;
-  const current = rows.find((r) => r.payment_status === "recorded") ?? rows[0]!;
+  const current = primaryMembershipApplication(rows)!;
   const currentStatus = membershipStatus(current, session?.id === current.id);
   const unlocked = membershipBenefitsUnlocked(current) && current.status === "verified";
   const currentTier = getMembershipTier(current.membership_type);
@@ -176,16 +177,19 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
         const st = membershipStatus(row, session?.id === row.id);
         const rowUnlocked = membershipBenefitsUnlocked(row) && row.status === "verified";
         const renewing = row.payment_status === "recorded";
+        const paymentAction = membershipApplicationPaymentAction(row, current.id);
+        const additionalApplication = paymentAction === "additional";
         const phone = phones[row.id] ?? profile?.phone ?? row.phone;
         return <div key={row.id} className="rounded-lg bg-secondary p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2"><strong>{tier?.name ?? row.membership_type}</strong>
-            <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${tone[st]}`}>{MEMBERSHIP_STATUS_LABEL[st]}</span></div>
+            <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${additionalApplication ? "bg-muted text-muted-foreground" : tone[st]}`}>{additionalApplication ? "Extra application" : MEMBERSHIP_STATUS_LABEL[st]}</span></div>
           <p className="mt-1 text-xs text-muted-foreground">{row.membership_expires_at ? `Valid until ${fmt(row.membership_expires_at)} · 12 months from payment` : `Applied ${fmt(row.created_at)} · membership starts when payment succeeds`}</p>
           {renewing && row.status !== "verified" ? <p className="mt-1 text-xs text-muted-foreground">Paid — waiting for BNAK KYC verification.</p> : null}
-          {tier && membershipCanPay(row) ? <div className="mt-3 grid gap-2">
+          {tier && (paymentAction === "pay" || paymentAction === "renew") ? <div className="mt-3 grid gap-2">
             <label className="text-xs font-semibold">M-Pesa phone number<input type="tel" required className={inputClass} value={phone} onChange={(e) => setPhones((c) => ({ ...c, [row.id]: e.target.value }))} /></label>
             <Button className="h-12 w-full" variant="accent" disabled={!!busy} onClick={() => void pay(row.id, phone)}>{busy === row.id ? <Loader2 className="animate-spin" /> : null} {renewing ? "Renew" : "Pay"} {tier.price} with M-Pesa</Button>
           </div> : null}
+          {additionalApplication ? <p role="status" className="mt-3 rounded-lg border bg-card p-3 text-xs text-muted-foreground">Your {currentPackageName} membership is already paid. This extra application cannot be paid as another package; use your paid membership above for eligible upgrades or renewal.</p> : null}
           {(() => {
             const coordActive = row.is_coordinator && !!row.coordinator_expires_at && new Date(row.coordinator_expires_at).getTime() > Date.now();
             const coordSoon = coordActive && daysUntilExpiry(row.coordinator_expires_at!) <= 30;
