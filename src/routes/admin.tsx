@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import bnakLogo from "@/assets/bnak-logo.png";
 import { useAccount } from "@/components/account-context";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,8 @@ function AdminSignIn() {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recovering, setRecovering] = useState(false);
+  const [notice, setNotice] = useState("");
   const userId = user?.id;
 
   useEffect(() => {
@@ -63,19 +66,39 @@ function AdminSignIn() {
     };
   }, [userId, next, navigate]);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
+  function changeMode(recover: boolean) {
+    setRecovering(recover);
+    setError("");
+    setNotice("");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
     setError("");
+    setNotice("");
     setBusy(true);
     try {
+      if (recovering) {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: new URL("/reset-password", window.location.origin).href,
+        });
+        if (resetError) throw resetError;
+        setNotice("If an account exists for that email, you’ll receive a password reset link.");
+        return;
+      }
       const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: String(form.get("email") ?? "").trim(),
+        email,
         password: String(form.get("password") ?? ""),
       });
       if (signInError) setError(signInError.message);
     } catch {
-      setError("Sign-in is unavailable. Please try again.");
+      setError(
+        recovering
+          ? "The reset link could not be requested. Please try again."
+          : "Sign-in is unavailable. Please try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -98,10 +121,22 @@ function AdminSignIn() {
 
   return (
     <section className="mx-auto grid max-w-md gap-5 px-5 py-16">
-      <h1 className="font-display text-3xl font-extrabold text-primary">Administrator sign-in</h1>
+      <img
+        src={bnakLogo}
+        alt="BNAK"
+        className="h-16 w-auto max-w-full justify-self-start object-contain"
+      />
+      <h1 className="font-display text-3xl font-extrabold text-primary">
+        {recovering ? "Reset your password" : "Administrator sign-in"}
+      </h1>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
         </p>
       )}
       {loading ? (
@@ -114,7 +149,7 @@ function AdminSignIn() {
           </Button>
         </>
       ) : (
-        <form className="grid gap-4" onSubmit={signIn}>
+        <form className="grid gap-4" onSubmit={submit}>
           <label className="grid gap-1.5 font-semibold">
             Email
             <input
@@ -125,17 +160,33 @@ function AdminSignIn() {
               required
             />
           </label>
-          <label className="grid gap-1.5 font-semibold">
-            Password
-            <PasswordInput
-              className={inputClass}
-              name="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          {!recovering && (
+            <label className="grid gap-1.5 font-semibold">
+              Password
+              <PasswordInput
+                className={inputClass}
+                name="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+          )}
           <Button type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+            {recovering
+              ? busy
+                ? "Requesting link…"
+                : "Send reset link"
+              : busy
+                ? "Signing in…"
+                : "Sign in"}
+          </Button>
+          <Button
+            type="button"
+            variant="link"
+            disabled={busy}
+            onClick={() => changeMode(!recovering)}
+          >
+            {recovering ? "Use password sign-in" : "Forgot password?"}
           </Button>
         </form>
       )}
