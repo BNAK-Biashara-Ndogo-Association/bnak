@@ -20,7 +20,7 @@ export function CommissionRows({ rows }: { rows: Extract<Hub, { active: true }>[
 }
 
 export function ReferralEarnings({ hub }: { hub: Hub }) {
-  if (!hub.active) return <div className="grid gap-3 border-y py-6"><p>Activate or renew your BNAK membership to access referral earnings.</p><Button asChild variant="outline"><Link to="/auth">My membership</Link></Button></div>;
+  if (!hub.active) return <div className="grid gap-3 border-y py-6"><p>Activate or renew your BNAK membership to access referral earnings.</p><Button asChild variant="outline"><Link to="/member">My membership</Link></Button></div>;
   const url = hub.code && typeof window !== "undefined" ? referralUrl(window.location.origin, "/join", hub.code) : "";
   return <div className="grid gap-6">
     <div className="grid gap-3 border-y py-5"><h2 className="font-display text-xl font-bold text-primary">Your BNAK referral identity</h2><p className="font-mono font-semibold">{hub.code ?? "Membership number unavailable"}</p>

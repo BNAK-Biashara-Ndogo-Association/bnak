@@ -16,7 +16,7 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
-  it.each(["/about", "/services", "/kazi", "/join", "/resources", "/contact", "/parcel-agents", "/admin", "/buy-bnak", "/buy-bnak/BNAK-M000123", "/member/buy-bnak", "/member/kazi"])(
+  it.each(["/about", "/services", "/kazi", "/join", "/resources", "/contact", "/parcel-agents", "/admin", "/buy-bnak", "/buy-bnak/BNAK-M000123", "/member", "/member/buy-bnak", "/member/kazi"])(
     "serves the %s page",
     (path) => {
       const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });

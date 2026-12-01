@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleRegistrationTarget } from "@/lib/google-auth-return";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, ClipboardList, Loader2, LogOut, Mail, ShoppingBag, Store, User, UserPlus } from "lucide-react";
+import { ArrowRight, Loader2, Mail, User, UserPlus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/account-context";
@@ -19,13 +19,9 @@ import {
 } from "@/lib/registration-mode";
 import { normalizePhone } from "@/lib/form-rules";
 import { PasswordInput } from "@/components/password-input";
-import { MemberMembershipPanel } from "@/components/member-membership";
-import type { Tables } from "@/integrations/supabase/types";
 import { getMembershipTier } from "@/lib/site-data";
 import { EAC_COUNTRIES, EAC_PACKAGES } from "@/lib/eac-rules";
 import { getMembershipWelcome } from "@/lib/registration.functions";
-
-type LoanSummary = Pick<Tables<"loan_applications">, "id" | "application_reference" | "amount" | "status" | "created_at">;
 
 export const Route = createFileRoute("/auth")({
   staticData: { sitemap: false },
@@ -51,7 +47,6 @@ export const Route = createFileRoute("/auth")({
 });
 
 const inputClass = "mt-1.5 w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
-const statusLabel = (status: string) => status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 function Account() {
   const { user, loading } = useAccount();
@@ -69,25 +64,6 @@ function Account() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [memberProfile, setMemberProfile] = useState<{ full_name: string; phone: string; bnak_member_number: string | null } | null>(null);
-  const [loans, setLoans] = useState<LoanSummary[]>([]);
-  useEffect(() => {
-    let current = true;
-    setMemberProfile(null);
-    setLoans([]);
-    if (user) {
-      const userId = user.id;
-      void Promise.all([
-        supabase.from("profiles").select("full_name,phone,bnak_member_number").eq("id", userId).single(),
-        supabase.from("loan_applications").select("id,application_reference,amount,status,created_at").eq("user_id", userId).order("created_at", { ascending: false }),
-      ]).then(([profile, loanResult]) => {
-        if (!current) return;
-        setMemberProfile(profile.data);
-        setLoans(loanResult.data ?? []);
-      });
-    }
-    return () => { current = false; };
-  }, [user?.id]);
 
   function changeMode(next: typeof mode) {
     setMode(next); setError(""); setNotice(""); setCode("");
@@ -110,10 +86,17 @@ function Account() {
     if (!hasRegistrationTarget) return;
     if (tier && !assisting && !eac && !partner && !kazi) {
       const membership = await loadMembershipWelcome({ data: {} });
-      if (membership.found) return;
+      if (membership.found) {
+        await navigate({ to: "/member", replace: true });
+        return;
+      }
     }
     await goToRegistration();
   }
+
+  useEffect(() => {
+    if (user && !assisting && !hasRegistrationTarget) void navigate({ to: "/member", replace: true });
+  }, [user, assisting, hasRegistrationTarget, navigate]);
 
   function emailReturnUrl() {
     const url = new URL("/auth", window.location.origin);
@@ -128,11 +111,18 @@ function Account() {
   }
 
   async function signOut() {
-    await queryClient.cancelQueries(); queryClient.clear();
-    const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) { setError(signOutError.message); return; }
-    changeMode("signin");
-    await navigate({ to: "/auth", replace: true });
+    setBusy(true);
+    try {
+      await queryClient.cancelQueries(); queryClient.clear();
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      changeMode("signin");
+      await navigate({ to: "/auth", replace: true });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Sign-out failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -197,43 +187,7 @@ function Account() {
 
   if (loading) return <div className="flex justify-center py-16"><Loader2 aria-label="Loading account" className="animate-spin text-primary" /></div>;
 
-  if (user && !assisting) return (
-    <section className="mx-auto grid max-w-6xl gap-6 px-5 py-8 md:py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5 sm:p-6">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-extrabold text-primary md:text-3xl">My BNAK account</h1>
-          <p className="mt-1.5 break-all text-sm text-muted-foreground">{user.email}</p>
-        </div>
-        <Button type="button" variant="outline" onClick={() => void signOut()}><LogOut aria-hidden="true" /> Sign out</Button>
-        {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid min-w-0 gap-5">
-          {hasRegistrationTarget && <Button size="lg" className="w-full sm:w-fit" onClick={() => void goToRegistration()}>Continue registration <ArrowRight /></Button>}
-          <MemberMembershipPanel key={user.id} userId={user.id} profile={memberProfile} onContinueRegistration={hasRegistrationTarget ? undefined : goToRegistration} />
-        </div>
-
-        <div className="grid min-w-0 gap-5">
-          <section className="rounded-2xl border bg-card p-4 sm:p-5" aria-labelledby="member-tools">
-            <h2 id="member-tools" className="font-display text-lg font-bold text-primary">Member tools</h2>
-            <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-1">
-              <Link to="/member/buy-bnak" className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border p-3 hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                <ShoppingBag className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="min-w-0"><strong className="block text-sm">BUY BNAK</strong><span className="block text-xs text-muted-foreground">My poster</span></span>
-              </Link>
-              <Link to="/member/kazi" className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border p-3 hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                <Store className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="min-w-0"><strong className="block text-sm">BNAK KAZI</strong><span className="block text-xs text-muted-foreground">My opportunities</span></span>
-              </Link>
-            </div>
-            <Button asChild variant="outline" className="mt-3 w-full whitespace-normal"><Link to="/join" search={{ who: "other", ...(tier ? { tier } : {}) }}><UserPlus /> Register someone else</Link></Button>
-          </section>
-          {loans.length ? <section aria-label="My loan applications" className="grid gap-3 rounded-2xl border bg-card p-4 sm:p-5"><h2 className="flex items-center gap-2 font-display text-lg font-bold text-primary"><ClipboardList /> My loan applications</h2>{loans.map((application) => <div key={application.id} className="rounded-lg bg-secondary p-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{application.application_reference ?? "Loan application"}</strong><span className="font-semibold text-primary">{statusLabel(application.status)}</span></div><p className="mt-1 text-xs text-muted-foreground">KSh {application.amount.toLocaleString("en-KE")} · {new Intl.DateTimeFormat("en-KE", { dateStyle: "medium" }).format(new Date(application.created_at))}</p></div>)}</section> : null}
-        </div>
-      </div>
-    </section>
-  );
+  if (user && !assisting) return <div className="flex justify-center py-16"><Loader2 aria-label="Opening member account" className="animate-spin text-primary" /></div>;
 
   const creating = mode === "create";
   return <>

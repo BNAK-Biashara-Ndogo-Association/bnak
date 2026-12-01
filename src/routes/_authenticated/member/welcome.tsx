@@ -58,7 +58,7 @@ function MembershipWelcome() {
     <PageHeader eyebrow="Membership" title="Your activation is not available yet" intro="This welcome screen unlocks after complete KYC and a verified membership payment." />
     <section className="mx-auto max-w-xl px-5 py-10 text-center">
       <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">Open your account to continue registration, pay, or renew an expired membership.</p>
-      <Button asChild className="mt-6 h-12"><Link to="/auth">Open my account</Link></Button>
+      <Button asChild className="mt-6 h-12"><Link to="/member">Open my account</Link></Button>
     </section>
   </>;
 
@@ -129,7 +129,7 @@ function MembershipWelcome() {
           <p className="mt-3 break-words font-mono text-sm font-bold text-primary">{member.memberNumber}</p>
         </aside>
       </div>
-      <div className="mt-7 text-center"><Button asChild variant="outline" className="h-12"><Link to="/auth">Go to my BNAK account</Link></Button></div>
+      <div className="mt-7 text-center"><Button asChild variant="outline" className="h-12"><Link to="/member">Go to my BNAK account</Link></Button></div>
     </section>
   </>;
 }

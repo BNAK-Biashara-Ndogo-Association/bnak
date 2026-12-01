@@ -149,10 +149,14 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const publicLayout = pathname !== "/admin" && !pathname.startsWith("/admin/");
+  const assistingAnotherMember = useLocation({
+    select: (location) => location.search["assist"] === "1" || location.search["who"] === "other",
+  });
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
+  const memberPortal = (pathname === "/member" || pathname === "/member/") || (pathname === "/auth" && user !== null && !assistingAnotherMember);
+  const publicLayout = pathname !== "/admin" && !pathname.startsWith("/admin/") && !memberPortal;
 
   useEffect(() => { registerBnakServiceWorker(); }, []);
   useEffect(() => { captureReferralFromUrl(); }, [router.state.location.href]);

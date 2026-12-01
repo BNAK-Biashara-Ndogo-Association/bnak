@@ -74,19 +74,27 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
     finally { setBusy(""); }
   }
 
-  if (!rows.length) {
-    if (loadState === "ready" && !onContinueRegistration) return null;
-    return <section className="rounded-2xl border bg-card p-5 sm:p-6" aria-labelledby="account-membership">
+  if (!rows.length) return <>
+    <section id="member-credentials" aria-label="Membership credentials" className="grid gap-3 rounded-2xl border bg-card p-5 sm:p-6">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Member credentials</p>
+        <h2 className="mt-1 font-display text-xl font-extrabold text-primary">Certificate &amp; membership card</h2>
+      </div>
+      <div className="rounded-xl bg-secondary p-4 text-sm text-muted-foreground">
+        Your certificate and digital membership card will be available here after you complete registration, payment and KYC verification.
+      </div>
+    </section>
+    <section className="rounded-2xl border bg-card p-5 sm:p-6" aria-labelledby="account-membership">
       <h2 id="account-membership" className="font-display text-xl font-extrabold text-primary">My membership</h2>
       {loadState === "loading" ? <p role="status" className="mt-2 text-sm text-muted-foreground">Checking your membership…</p> : loadState === "failed" ? <>
         <p role="alert" className="mt-2 text-sm text-muted-foreground">Your membership details couldn’t load.</p>
         <Button className="mt-4" variant="outline" onClick={() => void load()}>Try again</Button>
-      </> : <>
+      </> : onContinueRegistration ? <>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">Complete your KYC and pay with M-Pesa to activate your membership.</p>
-        <Button size="lg" className="mt-4 w-full sm:w-fit" onClick={() => void onContinueRegistration?.()}>Continue registration <ArrowRight /></Button>
-      </>}
-    </section>;
-  }
+        <Button size="lg" className="mt-4 w-full sm:w-fit" onClick={() => void onContinueRegistration()}>Continue registration <ArrowRight /></Button>
+      </> : <p className="mt-2 max-w-lg text-sm text-muted-foreground">Finish your registration to see your membership details here.</p>}
+    </section>
+  </>;
   const current = rows.find((r) => r.payment_status === "recorded") ?? rows[0]!;
   const currentStatus = membershipStatus(current, session?.id === current.id);
   const unlocked = membershipBenefitsUnlocked(current) && current.status === "verified";
@@ -94,6 +102,14 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
   const memberNumber = profile?.bnak_member_number;
   const coordinatorActive = current.is_coordinator && !!current.coordinator_expires_at && new Date(current.coordinator_expires_at).getTime() > Date.now();
   const currentPackageName = currentTier ? coordinatorActive ? `${currentTier.name} · BNAK Coordinator` : currentTier.name : current.membership_type;
+  const credentialsReady = unlocked && !!currentTier && !!memberNumber && !!current.membership_expires_at;
+  const credentialLockMessage = currentStatus === "EXPIRED"
+    ? "Your membership has expired. Renew to unlock your certificate and membership card again."
+    : current.payment_status !== "recorded"
+      ? "Your certificate and digital membership card unlock after payment and KYC verification."
+      : current.status !== "verified"
+        ? "Payment is recorded. Your certificate and card will unlock after BNAK verifies your KYC."
+        : "Your member credentials are being prepared. Please try again shortly.";
 
   async function downloadCredential(kind: "certificate" | "card") {
     const expiresAt = current.membership_expires_at;
@@ -130,18 +146,23 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
   }
 
   return <>
-    {memberNumber && current.payment_status === "recorded" ? <>
-      <p className="font-semibold">Membership number: {memberNumber}</p>
-      <MembershipCard name={current.full_name} number={memberNumber} active={unlocked} />
-      {unlocked && currentTier ? <div className="mx-auto mt-4 grid w-full max-w-md gap-2 sm:grid-cols-2">
+    <section id="member-credentials" aria-label="Membership credentials" className="grid gap-3 rounded-2xl border bg-card p-5 sm:p-6">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Member credentials</p>
+        <h2 className="mt-1 font-display text-xl font-extrabold text-primary">Certificate &amp; membership card</h2>
+      </div>
+      {memberNumber && current.payment_status === "recorded"
+        ? <MembershipCard name={current.full_name} number={memberNumber} active={unlocked} />
+        : <div className="grid min-h-36 place-items-center rounded-xl border border-dashed bg-secondary p-5 text-center text-sm text-muted-foreground">Your digital membership card will appear here after activation.</div>}
+      {credentialsReady ? <div className="mx-auto grid w-full max-w-md gap-2 sm:grid-cols-2">
         <Button className="h-auto min-h-11 whitespace-normal" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("certificate")}>
           {credentialBusy === "certificate" ? <Loader2 className="animate-spin" /> : <Download />} Download membership certificate
         </Button>
         <Button className="h-auto min-h-11 whitespace-normal" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("card")}>
           {credentialBusy === "card" ? <Loader2 className="animate-spin" /> : <Download />} Download membership card
         </Button>
-      </div> : null}
-    </> : null}
+      </div> : <p className="rounded-xl bg-secondary p-4 text-sm text-muted-foreground">{credentialLockMessage}</p>}
+    </section>
     {currentStatus === "EXPIRING_SOON" || currentStatus === "EXPIRED" ? <div role="status" className="flex gap-3 rounded-xl border-2 border-accent bg-card p-4 text-sm">
       <BellRing className="mt-0.5 shrink-0 text-accent" />
       <p>{currentStatus === "EXPIRED"

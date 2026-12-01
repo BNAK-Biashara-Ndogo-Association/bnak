@@ -86,7 +86,7 @@ function MemberBuyBnak() {
     <PageHeader eyebrow="BUY BNAK" title="Your poster unlocks with an active membership" intro="Only paid, verified members with an active (not expired) membership get a BUY BNAK poster. Pay or renew from your account." />
     <section className="mx-auto max-w-xl px-5 py-10 text-center">
       <p className="rounded-2xl bg-secondary p-5 text-muted-foreground">No active paid membership is linked to this account. If your membership expired, renew it with M-Pesa to unlock your poster.</p>
-      <Button asChild size="lg" className="mt-6 h-12 rounded-full"><Link to="/auth">Pay or renew membership</Link></Button>
+      <Button asChild size="lg" className="mt-6 h-12 rounded-full"><Link to="/member">Pay or renew membership</Link></Button>
     </section>
   </>;
 

@@ -35,6 +35,7 @@ import { Route as BuyBnakMemberNumberRouteImport } from './routes/buy-bnak/$memb
 import { Route as AuthenticatedAdminBiasharaMondayRouteImport } from './routes/_authenticated/admin/biashara-monday'
 import { Route as AuthenticatedAdminOperationsRouteImport } from './routes/_authenticated/admin/operations'
 import { Route as AuthenticatedAdminParcelAgentsRouteImport } from './routes/_authenticated/admin/parcel-agents'
+import { Route as AuthenticatedMemberIndexRouteImport } from './routes/_authenticated/member/index'
 import { Route as AuthenticatedMemberBiasharaMondayRouteImport } from './routes/_authenticated/member/biashara-monday'
 import { Route as AuthenticatedMemberBuyBnakRouteImport } from './routes/_authenticated/member/buy-bnak'
 import { Route as AuthenticatedMemberEacRouteImport } from './routes/_authenticated/member/eac'
@@ -177,6 +178,12 @@ const AuthenticatedAdminParcelAgentsRoute =
     path: '/admin/parcel-agents',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedMemberIndexRoute =
+  AuthenticatedMemberIndexRouteImport.update({
+    id: '/member/',
+    path: '/member/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedMemberBiasharaMondayRoute =
   AuthenticatedMemberBiasharaMondayRouteImport.update({
     id: '/member/biashara-monday',
@@ -262,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/member/kazi': typeof AuthenticatedMemberKaziRoute
   '/member/loan-readiness': typeof AuthenticatedMemberLoanReadinessRoute
   '/member/welcome': typeof AuthenticatedMemberWelcomeRoute
+  '/member/': typeof AuthenticatedMemberIndexRoute
   '/api/public/mpesa/callback': typeof ApiPublicMpesaCallbackRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
 }
@@ -298,6 +306,7 @@ export interface FileRoutesByTo {
   '/member/kazi': typeof AuthenticatedMemberKaziRoute
   '/member/loan-readiness': typeof AuthenticatedMemberLoanReadinessRoute
   '/member/welcome': typeof AuthenticatedMemberWelcomeRoute
+  '/member': typeof AuthenticatedMemberIndexRoute
   '/api/public/mpesa/callback': typeof ApiPublicMpesaCallbackRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
 }
@@ -336,6 +345,7 @@ export interface FileRoutesById {
   '/_authenticated/member/kazi': typeof AuthenticatedMemberKaziRoute
   '/_authenticated/member/loan-readiness': typeof AuthenticatedMemberLoanReadinessRoute
   '/_authenticated/member/welcome': typeof AuthenticatedMemberWelcomeRoute
+  '/_authenticated/member/': typeof AuthenticatedMemberIndexRoute
   '/api/public/mpesa/callback': typeof ApiPublicMpesaCallbackRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
 }
@@ -374,6 +384,7 @@ export interface FileRouteTypes {
     | '/member/kazi'
     | '/member/loan-readiness'
     | '/member/welcome'
+    | '/member/'
     | '/api/public/mpesa/callback'
     | '/api/public/whatsapp/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -410,6 +421,7 @@ export interface FileRouteTypes {
     | '/member/kazi'
     | '/member/loan-readiness'
     | '/member/welcome'
+    | '/member'
     | '/api/public/mpesa/callback'
     | '/api/public/whatsapp/webhook'
   id:
@@ -447,6 +459,7 @@ export interface FileRouteTypes {
     | '/_authenticated/member/kazi'
     | '/_authenticated/member/loan-readiness'
     | '/_authenticated/member/welcome'
+    | '/_authenticated/member/'
     | '/api/public/mpesa/callback'
     | '/api/public/whatsapp/webhook'
   fileRoutesById: FileRoutesById
@@ -663,6 +676,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminParcelAgentsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/member/': {
+      id: '/_authenticated/member/'
+      path: '/member'
+      fullPath: '/member/'
+      preLoaderRoute: typeof AuthenticatedMemberIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/member/biashara-monday': {
       id: '/_authenticated/member/biashara-monday'
       path: '/member/biashara-monday'
@@ -740,6 +760,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMemberKaziRoute: typeof AuthenticatedMemberKaziRoute
   AuthenticatedMemberLoanReadinessRoute: typeof AuthenticatedMemberLoanReadinessRoute
   AuthenticatedMemberWelcomeRoute: typeof AuthenticatedMemberWelcomeRoute
+  AuthenticatedMemberIndexRoute: typeof AuthenticatedMemberIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -754,6 +775,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMemberKaziRoute: AuthenticatedMemberKaziRoute,
   AuthenticatedMemberLoanReadinessRoute: AuthenticatedMemberLoanReadinessRoute,
   AuthenticatedMemberWelcomeRoute: AuthenticatedMemberWelcomeRoute,
+  AuthenticatedMemberIndexRoute: AuthenticatedMemberIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

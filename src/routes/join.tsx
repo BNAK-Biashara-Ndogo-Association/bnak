@@ -586,12 +586,12 @@ function Join() {
   if (user && !assisted && existingMembership === "error") return <section className="mx-auto grid max-w-xl gap-4 px-5 py-12 text-center">
     <h1 className="font-display text-2xl font-bold text-primary">We couldn’t check your membership</h1>
     <p role="alert" className="text-muted-foreground">To avoid creating a duplicate membership, open your account to review your application or try again later.</p>
-    <Button asChild><Link to="/auth">Open my BNAK account</Link></Button>
+    <Button asChild><Link to="/member">Open my BNAK account</Link></Button>
   </section>;
   if (user && !assisted && !eac && existingMembership === "exists") return <section className="mx-auto grid max-w-xl gap-4 px-5 py-12 text-center">
     <h1 className="font-display text-2xl font-bold text-primary">You already have a membership application</h1>
     <p className="text-muted-foreground">{EXISTING_MEMBERSHIP_APPLICATION_MESSAGE} Upgrade options appear once your membership is active.</p>
-    <Button asChild><Link to="/auth">Manage my membership</Link></Button>
+    <Button asChild><Link to="/member">Manage my membership</Link></Button>
     <Button asChild variant="outline"><Link to="/member/eac">Register for separate EAC support</Link></Button>
     <Button asChild variant="ghost"><Link to="/join" search={{ who: "other" }}>Register someone else</Link></Button>
   </section>;
