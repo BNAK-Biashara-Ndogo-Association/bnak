@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, CreditCard, IdCard, Loader2, ShoppingBag, Store, UserPlus } from "lucide-react";
-import { toast } from "sonner";
 
 import { MemberHeader } from "@/components/member-header";
 import { MemberMembershipPanel } from "@/components/member-membership";
@@ -18,11 +16,9 @@ const statusLabel = (status: string) => status.replaceAll("_", " ").replace(/\b\
 export function MemberAccountDashboard() {
   const { user, loading } = useAccount();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const userId = user?.id;
   const [memberProfile, setMemberProfile] = useState<MemberProfile | null>(null);
   const [loans, setLoans] = useState<LoanSummary[]>([]);
-  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -41,25 +37,10 @@ export function MemberAccountDashboard() {
     return () => { current = false; };
   }, [userId]);
 
-  async function signOut() {
-    setSigningOut(true);
-    try {
-      await queryClient.cancelQueries();
-      queryClient.clear();
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      await navigate({ to: "/auth", replace: true });
-    } catch {
-      toast.error("Sign-out failed. Please try again.");
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
   if (loading || !user) return <div className="flex justify-center py-16"><Loader2 aria-label="Loading member account" className="animate-spin text-primary" /></div>;
 
   return <>
-    <MemberHeader signingOut={signingOut} onSignOut={() => void signOut()} />
+    <MemberHeader />
     <section className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-8 md:py-10">
       <div id="member-overview" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5 sm:p-6">
         <div className="min-w-0">

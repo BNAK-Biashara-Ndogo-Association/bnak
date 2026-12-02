@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, HelpCircle, Briefcase, CalendarDays, GraduationCap, Handshake, Home, Image, Info, Landmark, Menu, MessageCircle, Package, Phone, Store, UserPlus, X } from "lucide-react";
+import { ChevronLeft, Briefcase, CalendarDays, Home, Landmark, Menu, MessageCircle, Store, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { SITE, telHref } from "@/lib/site-data";
@@ -10,19 +10,20 @@ import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/account-context";
 import { supabase } from "@/integrations/supabase/client";
 
-const NAV = [
+const MAIN_NAV = [
   { to: "/", label: "Home", hint: "Start here", Icon: Home },
-  { to: "/about", label: "About", hint: "Who we are", Icon: Info },
   { to: "/services", label: "Services", hint: "How we help", Icon: Briefcase },
   { to: "/kazi", label: "BNAK KAZI", hint: "Products & opportunities", Icon: Store },
   { to: "/loans", label: "Loans", hint: "Apply for finance", Icon: Landmark },
-  { to: "/biashara-monday", label: "Biashara Monday", hint: "Weekly training", Icon: GraduationCap },
-  { to: "/agents", label: "Agents", hint: "Parcel & cash", Icon: Package },
-  { to: "/partners", label: "Partners", hint: "Who we work with", Icon: Handshake },
   { to: "/resources", label: "Events", hint: "Join an event", Icon: CalendarDays },
-  { to: "/gallery", label: "Gallery", hint: "Photos", Icon: Image },
-  { to: "/faq", label: "FAQ", hint: "Quick answers", Icon: HelpCircle },
-  { to: "/contact", label: "Contact", hint: "Talk to us", Icon: Phone },
+] as const;
+
+const FOOTER_NAV = [
+  { to: "/about", label: "About BNAK" },
+  { to: "/partners", label: "Partners" },
+  { to: "/gallery", label: "Gallery" },
+  { to: "/faq", label: "FAQ" },
+  { to: "/contact", label: "Contact" },
 ] as const;
 
 function Wordmark() {
@@ -56,27 +57,28 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b bg-background/92 backdrop-blur">
       <div className="brand-rule h-1 w-full" />
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-1 sm:px-5 lg:flex lg:justify-between lg:gap-2 xl:gap-4">
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 sm:px-5 lg:min-h-16 lg:grid-cols-[1fr_auto_1fr]">
         <Wordmark />
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
-          {NAV.map((item) => (
+          {MAIN_NAV.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="rounded-full px-1 py-2 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-secondary hover:text-primary xl:px-2.5 xl:text-sm 2xl:px-3.5"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:bg-secondary data-[status=active]:text-primary"
               activeOptions={{ exact: item.to === "/" }}
-              activeProps={{ className: "rounded-full bg-primary px-1 py-2 text-[11px] font-bold text-primary-foreground xl:px-2.5 xl:text-sm 2xl:px-3.5" }}
+              activeProps={{ "aria-current": "page" }}
             >
               {item.label}
             </Link>
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex items-center justify-self-end gap-2 whitespace-nowrap">
           <Link
             to="/join"
-            className="hidden rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground transition-transform hover:-translate-y-0.5 sm:inline-block"
+            onClick={() => setOpen(false)}
+            className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Join BNAK
           </Link>
@@ -98,10 +100,9 @@ export function SiteHeader() {
       </div>
 
       {open ? (
-        <nav className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain border-t bg-background px-5 pb-24 lg:hidden md:pb-4" id="mobile-menu" aria-label="Mobile menu">
-          <p className="pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Where would you like to go?</p>
-          <ul className="grid grid-cols-2 gap-2 pt-2">
-            {NAV.map(({ to, label, hint, Icon }) => (
+        <nav className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t bg-background px-5 pb-24 lg:hidden md:pb-4" id="mobile-menu" aria-label="Mobile menu">
+          <ul className="grid grid-cols-2 gap-2 pt-3">
+            {MAIN_NAV.map(({ to, label, hint, Icon }) => (
               <li key={to}>
                 <Link
                   to={to}
@@ -124,14 +125,6 @@ export function SiteHeader() {
             <li className="pt-3">
               <Button asChild variant="outline" className="mb-2 min-h-11 w-full"><Link to={user ? "/member" : "/auth"} onClick={() => setOpen(false)} aria-label={user ? "Open my account" : "Sign in or create a BNAK account"}>{user ? "My account" : "Sign in / Create account"}</Link></Button>
               {user ? <Button className="mb-2 w-full" variant="outline" disabled={signingOut} aria-label="Sign out of your BNAK account" onClick={() => void signOut()}>Sign out</Button> : null}
-              <Link
-                to="/join"
-                onClick={() => setOpen(false)}
-                className="mb-2 block min-h-11 rounded-full bg-accent px-4 py-2.5 text-center text-sm font-semibold text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                aria-label="Join BNAK: choose a membership package"
-              >
-                Join BNAK
-              </Link>
               <InstallAppButton className="w-full" />
               <ShareAppButton className="mt-2 w-full" />
             </li>
@@ -145,8 +138,8 @@ export function SiteHeader() {
 export function SiteFooter() {
   return (
     <footer className="mt-24 border-t pb-20 md:pb-0 bg-primary text-primary-foreground">
-      <div className="mx-auto grid max-w-6xl gap-6 px-5 py-14 md:grid-cols-[1.15fr_0.85fr_0.85fr_1.25fr] lg:gap-10 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
-        <div className="min-w-0">
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-5 py-12 md:grid-cols-[1.15fr_0.85fr_0.85fr_1.25fr] lg:gap-10 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
+        <div className="col-span-2 min-w-0 md:col-span-1">
           <Link to="/" className="mb-5 inline-flex max-w-full items-center rounded-xl bg-primary-foreground px-4 py-2.5" aria-label="BNAK home">
             <img
               src={bnakLogo}
@@ -166,7 +159,7 @@ export function SiteFooter() {
           <h2 className="font-display text-sm font-bold uppercase tracking-wider opacity-70">Explore</h2>
           <ul className="mt-4 grid gap-2 text-sm">
             <li><Link to="/auth" className="opacity-90 hover:underline">Your account</Link></li>
-            {NAV.map((item) => (
+            {FOOTER_NAV.map((item) => (
               <li key={item.to}>
                 <Link to={item.to} className="opacity-90 hover:opacity-100 hover:underline">
                   {item.label}
@@ -179,6 +172,11 @@ export function SiteFooter() {
         <div className="min-w-0">
           <h2 className="font-display text-sm font-bold uppercase tracking-wider opacity-70">Programmes</h2>
           <ul className="mt-4 grid gap-2 text-sm">
+            {MAIN_NAV.filter(({ to }) => to !== "/").map(({ to, label }) => (
+              <li key={to}><Link to={to} className="opacity-90 hover:underline">{label}</Link></li>
+            ))}
+            <li><Link to="/biashara-monday" className="opacity-90 hover:underline">Biashara Monday</Link></li>
+            <li><Link to="/agents" className="opacity-90 hover:underline">Parcel &amp; cash agents</Link></li>
             <li><Link to="/services" search={{ s: "business-training" }} className="opacity-90 hover:underline">Training</Link></li>
             <li><Link to="/services" search={{ s: "access-to-finance" }} className="opacity-90 hover:underline">Finance</Link></li>
             <li><Link to="/services" search={{ s: "market-linkages" }} className="opacity-90 hover:underline">Markets</Link></li>
@@ -186,7 +184,7 @@ export function SiteFooter() {
           </ul>
         </div>
 
-        <div className="min-w-0">
+        <div className="col-span-2 min-w-0 md:col-span-1">
           <h2 className="font-display text-sm font-bold uppercase tracking-wider opacity-70">Reach us</h2>
           <ul className="mt-4 grid min-w-0 gap-2 text-sm [overflow-wrap:anywhere]">
             <li>

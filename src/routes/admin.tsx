@@ -53,10 +53,16 @@ function AdminSignIn() {
   const [error, setError] = useState("");
   const [recovering, setRecovering] = useState(false);
   const [notice, setNotice] = useState("");
-  const [verifiedAdminId, setVerifiedAdminId] = useState<string | null>(null);
+  const [access, setAccess] = useState<{
+    userId: string;
+    allowed: boolean;
+    message?: string;
+  } | null>(null);
+  const [accessCheck, setAccessCheck] = useState(0);
   const [section, setSection] = useState<AdminSection>("overview");
   const userId = user?.id;
-  const isAdmin = !!userId && verifiedAdminId === userId;
+  const currentAccess = access?.userId === userId ? access : null;
+  const isAdmin = currentAccess?.allowed === true;
 
   useEffect(() => {
     if (!next) return;
@@ -66,11 +72,11 @@ function AdminSignIn() {
 
   useEffect(() => {
     if (!userId) {
-      setVerifiedAdminId(null);
+      setAccess(null);
       return;
     }
     let current = true;
-    async function checkAccess() {
+    async function checkAccess(userId: string) {
       try {
         const { data, error: identityError } = await supabase.auth.getUser();
         if (identityError || !data.user || data.user.id !== userId) throw new Error();
@@ -80,21 +86,21 @@ function AdminSignIn() {
         });
         if (roleError) throw new Error();
         if (!current) return;
-        if (!allowed) {
-          setError("This account does not have administrator access.");
-          return;
-        }
-        setVerifiedAdminId(userId);
+        setAccess({ userId, allowed: allowed === true });
       } catch {
         if (current)
-          setError("Administrator access could not be verified. Please try signing in again.");
+          setAccess({
+            userId,
+            allowed: false,
+            message: "Administrator access could not be verified. Please try signing in again.",
+          });
       }
     }
-    void checkAccess();
+    void checkAccess(userId);
     return () => {
       current = false;
     };
-  }, [userId]);
+  }, [userId, accessCheck]);
 
   function changeMode(recover: boolean) {
     setRecovering(recover);
@@ -118,11 +124,20 @@ function AdminSignIn() {
         setNotice("If an account exists for that email, you’ll receive a password reset link.");
         return;
       }
+      if (userId) {
+        await queryClient.cancelQueries();
+        queryClient.clear();
+      }
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password: String(form.get("password") ?? ""),
       });
-      if (signInError) setError(signInError.message);
+      if (signInError) {
+        setError(signInError.message);
+      } else {
+        setAccess(null);
+        setAccessCheck((check) => check + 1);
+      }
     } catch {
       setError(
         recovering
@@ -208,15 +223,14 @@ function AdminSignIn() {
           {notice}
         </p>
       )}
-      {loading ? (
-        <p role="status">Checking your session…</p>
-      ) : user ? (
-        <>
-          {!error && <p role="status">Checking administrator access…</p>}
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void signOut()}>
-            Sign out
-          </Button>
-        </>
+      {userId && currentAccess && !recovering && (
+        <p className="text-sm text-muted-foreground">
+          {currentAccess.message ??
+            "You’re signed in with a member account. Enter your administrator credentials to switch accounts in this browser."}
+        </p>
+      )}
+      {loading || (userId && !currentAccess) ? (
+        <p role="status">Checking administrator access…</p>
       ) : (
         <form className="grid gap-4" onSubmit={submit}>
           <label className="grid gap-1.5 font-semibold">
@@ -258,6 +272,11 @@ function AdminSignIn() {
             {recovering ? "Use password sign-in" : "Forgot password?"}
           </Button>
         </form>
+      )}
+      {userId && (
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void signOut()}>
+          Sign out
+        </Button>
       )}
     </section>
   );

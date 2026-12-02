@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Download, ImageDown, Loader2, MessageCircle, RefreshCw, Share2, Sticker } from "lucide-react";
+import { ArrowLeft, Download, ImageDown, Loader2, MessageCircle, RefreshCw, Share2, Sticker } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageHeader } from "@/components/site-parts";
+import { MemberHeader } from "@/components/member-header";
 import { Button } from "@/components/ui/button";
 import { getMyBuyBnakProfile } from "@/lib/buy-bnak.functions";
 import { buildBuyBnakAssets, buyBnakDownloadName, downloadBuyBnakBlob, type BuyBnakAssets } from "@/lib/buy-bnak-poster";
@@ -82,29 +82,28 @@ function MemberBuyBnak() {
     }
   }
 
-  if (!profile) return <>
-    <PageHeader eyebrow="BUY BNAK" title="Your poster unlocks with an active membership" intro="Only paid, verified members with an active (not expired) membership get a BUY BNAK poster. Pay or renew from your account." />
-    <section className="mx-auto max-w-xl px-5 py-10 text-center">
-      <p className="rounded-2xl bg-secondary p-5 text-muted-foreground">No active paid membership is linked to this account. If your membership expired, renew it with M-Pesa to unlock your poster.</p>
-      <Button asChild size="lg" className="mt-6 h-12 rounded-full"><Link to="/member">Pay or renew membership</Link></Button>
-    </section>
-  </>;
-
-  const shareUrl = origin ? buyBnakProfileUrl(origin, profile.memberNumber) : "";
-  const whatsappText = origin ? buyBnakShareText(profile, shareUrl) : BUY_BNAK_COPY.title;
+  const shareUrl = origin && profile ? buyBnakProfileUrl(origin, profile.memberNumber) : "";
+  const whatsappText = profile && shareUrl ? buyBnakShareText(profile, shareUrl) : BUY_BNAK_COPY.title;
   const ready = Boolean(assets) && !generating;
 
   return <>
-    <PageHeader eyebrow="My member campaign" title={BUY_BNAK_COPY.title} intro="Your poster is prepared automatically from your saved registration. No typing or design work needed." />
-    <section className="mx-auto max-w-6xl px-5 py-8 md:py-10">
-      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
-        <div className="overflow-hidden rounded-2xl border bg-secondary p-3 shadow-sm sm:p-5">
+    <MemberHeader />
+    <section className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-8 md:py-10">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5 sm:p-6">
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-accent">Member tools</p>
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-primary md:text-3xl">{BUY_BNAK_COPY.title}</h1>
+        </div>
+        <Link to="/member" hash="member-tools" className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"><ArrowLeft className="size-4" aria-hidden="true" /> Back to member account</Link>
+      </div>
+      {profile ? <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 overflow-hidden rounded-2xl border bg-card p-4 sm:p-5">
           {assets ? <img src={assets.previewUrl} alt={`Personalized BUY BNAK poster for ${profile.businessName}`} className="mx-auto h-auto w-full max-w-2xl rounded-lg bg-card" /> : <div className="grid aspect-[4/5] w-full place-items-center rounded-lg bg-card p-8 text-center">
             <div>{generating ? <Loader2 className="mx-auto h-9 w-9 animate-spin text-primary" /> : <ImageDown className="mx-auto h-9 w-9 text-primary" />}<p className="mt-4 font-semibold text-primary">{generating ? "Preparing your poster, PDFs and QR code…" : "Your personalized preview will appear here."}</p></div>
           </div>}
         </div>
 
-        <div className="rounded-2xl border bg-card p-5 md:p-6">
+        <div className="min-w-0 rounded-2xl border bg-card p-4 sm:p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-accent">{BUY_BNAK_COPY.proud}</p>
           <h2 className="mt-2 break-words font-display text-2xl font-extrabold text-primary">{profile.businessName}</h2>
           <p className="mt-1 font-mono font-bold text-muted-foreground">{profile.memberNumber}</p>
@@ -112,17 +111,21 @@ function MemberBuyBnak() {
 
           {error ? <p role="alert" className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
           <div className="mt-5 grid gap-3">
-            <Button size="lg" className="h-12 w-full rounded-full" disabled={generating} onClick={() => void generate()}>{generating ? <Loader2 className="animate-spin" /> : <RefreshCw />} Generate My Poster</Button>
-            <Button size="lg" variant="accent" className="h-12 w-full rounded-full" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.a4Pdf, buyBnakDownloadName(profile, "a4")); }}><Download /> Download A4 PDF</Button>
-            <Button size="lg" variant="outline" className="h-12 w-full rounded-full" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.stickerPdf, buyBnakDownloadName(profile, "sticker")); }}><Sticker /> Window Sticker PDF</Button>
-            <Button size="lg" variant="outline" className="h-12 w-full rounded-full" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.sharePng, buyBnakDownloadName(profile, "image")); }}><ImageDown /> Download Shareable Image</Button>
-            <Button asChild size="lg" className="h-12 w-full rounded-full"><a href={`https://wa.me/?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noreferrer"><MessageCircle /> Share on WhatsApp</a></Button>
-            <Button size="lg" variant="secondary" className="h-12 w-full rounded-full" disabled={!ready} onClick={shareImage}><Share2 /> Share to Other Apps</Button>
+            <Button size="lg" className="min-h-11 w-full whitespace-normal" disabled={generating} onClick={() => void generate()}>{generating ? <Loader2 className="animate-spin" /> : <RefreshCw />} Generate My Poster</Button>
+            <Button size="lg" variant="accent" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.a4Pdf, buyBnakDownloadName(profile, "a4")); }}><Download /> Download A4 PDF</Button>
+            <Button size="lg" variant="outline" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.stickerPdf, buyBnakDownloadName(profile, "sticker")); }}><Sticker /> Window Sticker PDF</Button>
+            <Button size="lg" variant="outline" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.sharePng, buyBnakDownloadName(profile, "image")); }}><ImageDown /> Download Shareable Image</Button>
+            <Button asChild size="lg" className="min-h-11 w-full whitespace-normal"><a href={`https://wa.me/?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noreferrer"><MessageCircle /> Share on WhatsApp</a></Button>
+            <Button size="lg" variant="secondary" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={shareImage}><Share2 /> Share to Other Apps</Button>
           </div>
           <p className="mt-4 text-xs leading-5 text-muted-foreground">A4 is 210 × 297 mm and the square window sticker is 148 × 148 mm, both prepared at 300 DPI. WhatsApp receives your campaign message and QR profile link; attach the downloaded image when posting. Other supported apps can receive the image directly.</p>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">Campaign materials use your saved registration and do not confirm payment, verification or membership activation.</p>
         </div>
-      </div>
+      </div> : <div className="rounded-2xl border bg-card p-5 sm:p-6">
+        <h2 className="font-display text-xl font-extrabold text-primary">Your poster unlocks with an active membership</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Pay or renew your membership with M-Pesa from your member account.</p>
+        <Button asChild className="mt-4"><Link to="/member" hash="member-membership">Pay or renew membership</Link></Button>
+      </div>}
     </section>
   </>;
 }

@@ -155,7 +155,8 @@ function RootComponent() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
-  const memberPortal = (pathname === "/member" || pathname === "/member/") || (pathname === "/auth" && user !== null && !assistingAnotherMember);
+  const portalPath = pathname.replace(/\/$/, "");
+  const memberPortal = portalPath === "/member" || portalPath === "/member/buy-bnak" || (pathname === "/auth" && user !== null && !assistingAnotherMember);
   const publicLayout = pathname !== "/admin" && !pathname.startsWith("/admin/") && !memberPortal;
 
   useEffect(() => { registerBnakServiceWorker(); }, []);
