@@ -4,8 +4,10 @@ import { primaryMembershipApplication } from "@/lib/membership-application-rules
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 import { eventFee, eventRegistrationProfile, eventRegistrationSchema } from "@/lib/event-rules";
 import { EVENTS, getMembershipTier } from "@/lib/site-data";
 import { formatIssues, isKenyanPhone } from "@/lib/form-rules";
@@ -67,6 +69,51 @@ function loadMpesaConfig() {
     environment: process.env["MPESA_ENVIRONMENT"],
   });
 }
+
+// Keep this extension until the generated Supabase types include the discard RPC.
+type DatabaseWithDiscard = Database & {
+  public: {
+    Functions: {
+      discard_unpaid_membership_application: {
+        Args: { p_application_id: string };
+        Returns: "discarded" | "payment_open" | "protected";
+      };
+    };
+  };
+};
+
+export const discardMembershipApplication = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ applicationId: z.string().uuid() }).strict().parse(input))
+  .handler(async ({ data, context }) => {
+    const client: SupabaseClient<DatabaseWithDiscard> = context.supabase;
+    const args = { p_application_id: data.applicationId };
+    let { data: outcome, error } = await client.rpc("discard_unpaid_membership_application", args);
+    const config = outcome === "payment_open" ? loadMpesaConfig() : null;
+    if (config) {
+      // The RPC has already established that the signed-in member owns this application.
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: payment } = await supabaseAdmin.from("mpesa_payments")
+        .select("id,checkout_request_id,provider_environment,updated_at")
+        .eq("membership_application_id", data.applicationId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true }).limit(1).maybeSingle();
+      if (payment && await reconcileClosedMpesaPrompt(supabaseAdmin, config, payment)) {
+        ({ data: outcome, error } = await client.rpc("discard_unpaid_membership_application", args));
+      }
+    }
+    if (error?.code === "PGRST202") {
+      return { ok: false as const, message: "Application discard is currently unavailable. Please try again later." };
+    }
+    if (error) throw new Error("Membership application discard failed.");
+    if (outcome === "discarded") return { ok: true as const };
+    return {
+      ok: false as const,
+      message: outcome === "payment_open"
+        ? "An M-Pesa payment is still open. Wait for it to finish before discarding your application."
+        : "This application could not be discarded. Refresh your membership details and check its payment status.",
+    };
+  });
 
 /** Upgrade (never downgrade) or Coordinator status on the member's existing paid membership. */
 export const startMembershipAddOnPayment = createServerFn({ method: "POST" })

@@ -7,16 +7,18 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MembershipCard } from "@/components/membership-card";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
-import { startMembershipAddOnPayment, startMembershipMpesaPayment } from "@/lib/mpesa.functions";
+import { discardMembershipApplication, startMembershipAddOnPayment, startMembershipMpesaPayment } from "@/lib/mpesa.functions";
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
 import { BUSINESS_TYPES, COUNTIES, getMembershipTier } from "@/lib/site-data";
 import { createMembershipCard, createMembershipCertificate, downloadCertificate, downloadMembershipCard } from "@/lib/membership-certificate";
 import { daysUntilExpiry, MEMBERSHIP_STATUS_LABEL, membershipBenefitsUnlocked, membershipStatus, type MembershipStatus } from "@/lib/membership-status";
 import { membershipApplicationPaymentAction, primaryMembershipApplication } from "@/lib/membership-application-rules";
+import { clearDraft, loadDraft } from "@/lib/registration-draft";
 
 type Row = Pick<Tables<"membership_applications">, "id" | "membership_type" | "status" | "payment_status" | "created_at" | "membership_expires_at" | "full_name" | "id_number" | "business_name" | "business_type" | "county" | "constituency" | "ward" | "estate" | "phone" | "email" | "is_coordinator" | "coordinator_expires_at" | "turnover_range">;
 type Profile = { full_name: string; phone: string; bnak_member_number: string | null };
@@ -32,6 +34,7 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
   const navigate = useNavigate();
   const startPayment = useServerFn(startMembershipMpesaPayment);
   const startAddOn = useServerFn(startMembershipAddOnPayment);
+  const discardApplication = useServerFn(discardMembershipApplication);
   const [rows, setRows] = useState<Row[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [phones, setPhones] = useState<Record<string, string>>({});
@@ -55,6 +58,29 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
     }
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
+
+  async function discard(id: string) {
+    if (busy) return;
+    setBusy(`discard:${id}`);
+    setNotice("");
+    try {
+      const result = await discardApplication({ data: { applicationId: id } });
+      if (!result.ok) {
+        setNotice(result.message);
+        return;
+      }
+      if (loadDraft("kenya", userId)?.applicationId === id) clearDraft("kenya", userId);
+      setSession((previous) => previous?.id === id ? null : previous);
+      setEditing(false);
+      setRows((previous) => previous.filter((row) => row.id !== id));
+      toast.success("Membership application discarded.");
+      await load();
+    } catch {
+      setNotice("We couldn’t discard your application. Please try again.");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function pay(id: string, phone: string) {
     if (busy) return;
@@ -190,6 +216,24 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
             <Button className="h-12 w-full" variant="accent" disabled={!!busy} onClick={() => void pay(row.id, phone)}>{busy === row.id ? <Loader2 className="animate-spin" /> : null} {renewing ? "Renew" : "Pay"} {tier.price} with M-Pesa</Button>
           </div> : null}
           {additionalApplication ? <p role="status" className="mt-3 rounded-lg border bg-card p-3 text-xs text-muted-foreground">Your {currentPackageName} membership is already paid. This extra application cannot be paid as another package; use your paid membership above for eligible upgrades or renewal.</p> : null}
+          {row.payment_status === "pending" && !row.membership_expires_at ? <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" className="mt-2 min-h-11 w-full" disabled={!!busy}>
+                {busy === `discard:${row.id}` ? <Loader2 className="animate-spin" /> : null}
+                Discard application
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Discard this membership application?</AlertDialogTitle>
+                <AlertDialogDescription>This clears your unpaid {tier?.name ?? row.membership_type} application. You can start a new registration from your account.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep application</AlertDialogCancel>
+                <AlertDialogAction disabled={!!busy} onClick={() => void discard(row.id)}>Discard application</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog> : null}
           {(() => {
             const coordActive = row.is_coordinator && !!row.coordinator_expires_at && new Date(row.coordinator_expires_at).getTime() > Date.now();
             const coordSoon = coordActive && daysUntilExpiry(row.coordinator_expires_at!) <= 30;
