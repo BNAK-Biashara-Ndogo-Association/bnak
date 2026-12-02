@@ -155,12 +155,12 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
       {memberNumber && current.payment_status === "recorded"
         ? <MembershipCard name={current.full_name} number={memberNumber} active={unlocked} />
         : <div className="grid min-h-36 place-items-center rounded-xl border border-dashed bg-secondary p-5 text-center text-sm text-muted-foreground">Your digital membership card will appear here after activation.</div>}
-      {credentialsReady ? <div className="mx-auto grid w-full max-w-md gap-2 sm:grid-cols-2">
-        <Button className="h-auto min-h-11 whitespace-normal" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("certificate")}>
-          {credentialBusy === "certificate" ? <Loader2 className="animate-spin" /> : <Download />} Download membership certificate
+      {credentialsReady ? <div className="flex flex-wrap gap-2">
+        <Button size="sm" className="min-h-11 rounded-lg" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("certificate")}>
+          {credentialBusy === "certificate" ? <Loader2 className="animate-spin" /> : <Download />} Download certificate
         </Button>
-        <Button className="h-auto min-h-11 whitespace-normal" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("card")}>
-          {credentialBusy === "card" ? <Loader2 className="animate-spin" /> : <Download />} Download membership card
+        <Button size="sm" className="min-h-11 rounded-lg" variant="outline" disabled={!!credentialBusy} onClick={() => void downloadCredential("card")}>
+          {credentialBusy === "card" ? <Loader2 className="animate-spin" /> : <Download />} Download card
         </Button>
       </div> : <p className="rounded-xl bg-secondary p-4 text-sm text-muted-foreground">{credentialLockMessage}</p>}
     </section>
