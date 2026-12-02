@@ -122,7 +122,6 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
           holderName: current.full_name,
           ...(current.business_name ? { businessName: current.business_name } : {}),
           packageName: currentPackageName,
-          feeKes: currentTier.amount,
           number: memberNumber,
           country: "Kenya",
           scheme: "Kenya Membership",

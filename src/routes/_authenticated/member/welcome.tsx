@@ -69,7 +69,6 @@ function MembershipWelcome() {
       const pdf = await createMembershipCertificate({
         holderName: member.fullName,
         packageName: member.category,
-        feeKes: member.feeKes,
         number: member.memberNumber,
         country: "Kenya",
         scheme: "Kenya Membership",

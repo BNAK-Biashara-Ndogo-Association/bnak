@@ -57,7 +57,7 @@ function Account() {
   const assisting = assist === "1" || who === "other";
   const hasRegistrationTarget = Boolean(tier || eac || partner || kazi || who || assisting);
   const membershipPackage = tier ? getMembershipTier(tier) : undefined;
-  const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot" | "emailcode">(accountModeForRegistration(who));
+  const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(accountModeForRegistration(who));
   const mode = assisting ? "signin" : accountMode;
   const [values, setValues] = useState({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
   const [code, setCode] = useState("");
@@ -149,19 +149,6 @@ function Account() {
         const { error: verificationError } = await supabase.auth.verifyOtp({ email: values.email, token: code.trim(), type: "signup" });
         if (verificationError) throw verificationError;
         await goToRegistration();
-      } else if (mode === "emailcode") {
-        if (!code) {
-          const { error: otpError } = await supabase.auth.signInWithOtp({ email: values.email, options: { shouldCreateUser: false } });
-          if (otpError) throw otpError;
-          setCode(" ");
-          setNotice("We emailed you a sign-in code. Enter it below.");
-        } else {
-          const token = code.trim();
-          if (!/^\d{6,8}$/.test(token)) throw new Error("Enter the code from your email");
-          const { error: codeError } = await supabase.auth.verifyOtp({ email: values.email, token, type: "email" });
-          if (codeError) throw codeError;
-          await continueAfterSignIn();
-        }
       } else if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(values.email, { redirectTo: `${window.location.origin}/reset-password` });
         if (resetError) throw resetError;
@@ -202,7 +189,7 @@ function Account() {
           <div><span className="block text-xs text-muted-foreground">Selected membership</span><strong className="text-primary">{membershipPackage.name}</strong></div>
           <span className="font-bold text-primary">{membershipPackage.price}</span>
         </div>}
-        {!assisting && mode !== "verify" && mode !== "forgot" && mode !== "emailcode" ? <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+        {!assisting && mode !== "verify" && mode !== "forgot" ? <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
           <Button variant={mode === "signin" ? "default" : "ghost"} aria-pressed={mode === "signin"} onClick={() => changeMode("signin")} className="h-11">Sign in</Button>
           <Button variant={creating ? "default" : "ghost"} aria-pressed={creating} onClick={() => changeMode("create")} className="h-11">Create account</Button>
         </div> : null}
@@ -227,15 +214,14 @@ function Account() {
             <label className="font-semibold">Phone number *<input className={inputClass} type="tel" required autoComplete="tel" value={values.phone} onChange={(event) => setValues({ ...values, phone: event.target.value })} /></label>
           </> : null}
           <label className="font-semibold">{assisting ? "Your email address" : "Email address"} *<input className={inputClass} type="email" required autoComplete="email" readOnly={mode === "verify"} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
-          {mode !== "verify" && mode !== "forgot" && mode !== "emailcode" ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating ? 6 : 1} autoComplete={creating ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose any password you want, using at least 6 characters.</span> : null}</label> : null}
+          {mode !== "verify" && mode !== "forgot" ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating ? 6 : 1} autoComplete={creating ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose any password you want, using at least 6 characters.</span> : null}</label> : null}
           {creating ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
-          {mode === "emailcode" && code ? <label className="font-semibold">Sign-in code from email<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code.trim()} onChange={(event) => setCode(event.target.value.replace(/\D/g, "") || " ")} /></label> : null}
           {mode === "verify" ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : mode === "emailcode" ? (code ? "Sign in with code" : "Email me a code") : "Sign in"}</Button>
+          <Button type="submit" disabled={busy} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
         </form>
-        {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="outline" onClick={() => changeMode("emailcode")}><Mail /> Sign in with an email code</Button><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button><Button asChild variant="outline"><Link to="/auth" search={{ assist: "1", ...(tier ? { tier } : {}) }}><UserPlus /> Register another person</Link></Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
+        {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button><Button asChild variant="outline"><Link to="/auth" search={{ assist: "1", ...(tier ? { tier } : {}) }}><UserPlus /> Register another person</Link></Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
         {creating ? <p className="mt-5 text-sm text-muted-foreground">Account creation does not activate membership. Complete KYC and a verified payment activate it.</p> : null}
       </>}
     </section>

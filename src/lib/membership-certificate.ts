@@ -10,7 +10,6 @@ export const CERTIFICATE_SIGNATORIES = [
 export type CertificateInput = {
   holderName: string;
   packageName: string;
-  feeKes: number;
   number: string;
   country: string;
   scheme: "Kenya Membership" | "EAC Support Package";
@@ -51,7 +50,7 @@ export async function createMembershipCertificate(input: CertificateInput): Prom
   center(input.holderName.toUpperCase(), height - 262, serif, 28, INK);
   if (input.businessName) center(`of ${input.businessName}`, height - 284, serifItalic, 14);
   center(`is a registered member of BNAK under the ${input.scheme}`, height - 310, sans, 13);
-  center(`${input.packageName} Package  ·  KSh ${input.feeKes.toLocaleString("en-KE")}  ·  ${input.country}`, height - 336, sansBold, 15, GREEN);
+  center(`${input.packageName} Package  ·  ${input.country}`, height - 336, sansBold, 15, GREEN);
   center(`Certificate No. ${input.number}   ·   Issued ${new Intl.DateTimeFormat("en-KE", { dateStyle: "long" }).format(new Date())}`, height - 362, sans, 11);
 
   const lineY = 112;
