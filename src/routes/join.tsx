@@ -56,7 +56,7 @@ export const Route = createFileRoute("/join")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Join,
+  component: JoinRoute,
 });
 
 type Values = {
@@ -175,7 +175,12 @@ function IdUpload({ label, hint, value, onDone, required = true }: { label: stri
   );
 }
 
-function Join() {
+function JoinRoute() {
+  const who = Route.useSearch({ select: (search) => search.who ?? "self" });
+  return <Join key={who} who={who} />;
+}
+
+function Join({ who }: { who: RegistrationMode }) {
   const { user, loading } = useAccount();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/join" });
@@ -191,7 +196,6 @@ function Join() {
   const start = JOIN_MEMBERSHIP_TIERS.find((t) => t.id === search.tier)?.id ?? "micro";
   const [choosing, setChoosing] = useState(search.who !== "other" && (!search.tier || start !== search.tier));
   const [eac, setEac] = useState(false);
-  const [who, setWho] = useState<RegistrationMode>(search.who ?? "self");
   const [eacCountry, setEacCountry] = useState<string>(EAC_COUNTRIES[0]);
   /** The signed-in helper tracks KYC for the person being registered. */
   const assisted = who === "other";
@@ -430,10 +434,6 @@ function Join() {
 
   function chooseWho(next: RegistrationMode) {
     if (who === next) return;
-    setApplicationId("");
-    setWho(next);
-    setChoosing(next === "self" && (!search.tier || search.tier !== start));
-    setErrors({});
     void navigate({ search: { ...(search.tier ? { tier: search.tier } : {}), who: next }, replace: true });
   }
 
