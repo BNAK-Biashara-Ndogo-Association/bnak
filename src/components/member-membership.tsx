@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, BellRing, ClipboardList, Download, Loader2, Lock, Pencil } from "lucide-react";
+import { ArrowRight, BellRing, ChevronDown, ClipboardList, Download, Loader2, Lock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MembershipCard } from "@/components/membership-card";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { startMembershipAddOnPayment, startMembershipMpesaPayment } from "@/lib/mpesa.functions";
@@ -193,13 +194,34 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
             const coordActive = row.is_coordinator && !!row.coordinator_expires_at && new Date(row.coordinator_expires_at).getTime() > Date.now();
             const coordSoon = coordActive && daysUntilExpiry(row.coordinator_expires_at!) <= 30;
             const paidActive = membershipBenefitsUnlocked(row);
+            const upgrades = paidActive ? upgradeOptions(row.membership_type) : [];
+            const canBuyCoordinator = row.membership_type !== "coordinator" && (!coordActive || coordSoon);
             return <div className="mt-3 grid gap-2 rounded-lg border bg-card p-3">
               <p><span className="font-semibold">Member category:</span> {tier?.name ?? row.membership_type}</p>
               <p><span className="font-semibold">Coordinator status:</span> {coordActive ? <span className="rounded-full bg-brand-green px-2 py-0.5 text-xs font-extrabold text-primary-foreground">BNAK COORDINATOR · until {fmt(row.coordinator_expires_at!)}</span> : row.is_coordinator ? "EXPIRED — renew below" : "Not a Coordinator"}</p>
               {paidActive ? <>
-                {upgradeOptions(row.membership_type).map((o) => <Button key={o.id} variant="outline" className="h-12 w-full" disabled={!!busy} onClick={() => void addOn(row.id, phone, "upgrade", o.id)}>{busy === `${row.id}:upgrade:${o.id}` ? <Loader2 className="animate-spin" /> : null} Upgrade to {o.name} · pay KSh {o.fee.toLocaleString("en-KE")}</Button>)}
-                {row.membership_type !== "coordinator" && (!coordActive || coordSoon) ? <Button variant="outline" className="h-12 w-full" disabled={!!busy} onClick={() => void addOn(row.id, phone, "coordinator")}>{busy === `${row.id}:coordinator:` ? <Loader2 className="animate-spin" /> : null} {row.is_coordinator ? "Renew" : "Become a"} BNAK Coordinator · KSh {COORDINATOR_FEE.toLocaleString("en-KE")}</Button> : null}
-                <p className="text-xs text-muted-foreground">Upgrades keep your member number, name and ID. You can move up but not down. Coordinator status lasts 12 months from its payment.</p>
+                {upgrades.length > 0 ? <Collapsible>
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" className="group h-12 w-full justify-between">
+                      Upgrade membership <ChevronDown className="group-data-[state=open]:rotate-180" />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="mt-2 grid gap-2">
+                      {upgrades.map((option) => (
+                        <Button key={option.id} variant="outline" className="min-h-12 w-full whitespace-normal" disabled={!!busy} onClick={() => void addOn(row.id, phone, "upgrade", option.id)}>
+                          {busy === `${row.id}:upgrade:${option.id}` ? <Loader2 className="animate-spin" /> : null}
+                          Upgrade to {option.name} · pay KSh {option.fee.toLocaleString("en-KE")}
+                        </Button>
+                      ))}
+                      <p className="text-xs text-muted-foreground">Your upgrade keeps your member number, name and ID.</p>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible> : null}
+                {canBuyCoordinator ? <>
+                  <Button variant="outline" className="h-12 w-full" disabled={!!busy} onClick={() => void addOn(row.id, phone, "coordinator")}>{busy === `${row.id}:coordinator:` ? <Loader2 className="animate-spin" /> : null} {row.is_coordinator ? "Renew" : "Become a"} BNAK Coordinator · KSh {COORDINATOR_FEE.toLocaleString("en-KE")}</Button>
+                  <p className="text-xs text-muted-foreground">Coordinator status lasts 12 months from payment.</p>
+                </> : null}
               </> : row.payment_status === "recorded" ? <p className="text-xs text-muted-foreground">Renew your membership to upgrade or become a Coordinator.</p> : null}
             </div>;
           })()}
