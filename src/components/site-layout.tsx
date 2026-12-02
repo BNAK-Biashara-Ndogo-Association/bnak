@@ -301,11 +301,11 @@ export function ChatWithUs() {
   </>;
 }
 
-/** Shared Back control on every inner page; uses browser history so entered details stay in place. */
+/** Shared Back control for nested pages. */
 export function PageBackBar() {
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
-  if (pathname === "/" || pathname === "/admin" || pathname === "/admin/") return null;
+  if (pathname.split("/").filter(Boolean).length < 2) return null;
   return <div className="mx-auto w-full max-w-6xl px-4 pt-3">
     <button type="button" onClick={() => { if (window.history.length > 1) router.history.back(); else void router.navigate({ to: "/" }); }} className="inline-flex min-h-11 items-center gap-1 rounded-full border bg-card px-4 text-sm font-semibold text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back to the previous page">
       <ChevronLeft className="h-4 w-4" /> Back
