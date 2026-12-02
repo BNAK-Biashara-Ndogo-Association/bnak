@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Download, ImageDown, Loader2, MessageCircle, RefreshCw, Share2, Sticker } from "lucide-react";
+import { ArrowLeft, ImageDown, Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { MemberHeader } from "@/components/member-header";
 import { Button } from "@/components/ui/button";
 import { getMyBuyBnakProfile } from "@/lib/buy-bnak.functions";
 import { buildBuyBnakAssets, buyBnakDownloadName, downloadBuyBnakBlob, type BuyBnakAssets } from "@/lib/buy-bnak-poster";
-import { BUY_BNAK_COPY, buyBnakShareText, buyBnakProfileUrl } from "@/lib/buy-bnak-rules";
+import { BUY_BNAK_COPY } from "@/lib/buy-bnak-rules";
 
 const memberPosterQuery = queryOptions({
   queryKey: ["my-buy-bnak-profile"],
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/member/buy-bnak")({
   loader: ({ context }) => context.queryClient.ensureQueryData(memberPosterQuery),
   head: () => ({ meta: [
     { title: "My BUY BNAK Poster — Support Local, Grow Kenya" },
-    { name: "description", content: "Generate your personalized BNAK member poster, window sticker and shareable campaign image." },
+    { name: "description", content: "Share your personalized BNAK member poster as a PDF or PNG." },
     { property: "og:title", content: "My BUY BNAK Poster" },
     { property: "og:description", content: BUY_BNAK_COPY.message },
     { property: "og:type", content: "website" },
@@ -63,27 +63,23 @@ function MemberBuyBnak() {
   useEffect(() => { void generate(); }, [generate]);
   useEffect(() => () => { ++generation.current; }, []);
 
-  function shareImage() {
+  async function sharePoster(format: "pdf" | "png") {
     if (!assets || !profile) return;
-    const file = new File([assets.sharePng], buyBnakDownloadName(profile, "image"), { type: "image/png" });
-    if (navigator.canShare?.({ files: [file] })) {
-      navigator.share({ files: [file], title: BUY_BNAK_COPY.title, text: assets.shareText }).catch((caught: unknown) => {
+    const blob = format === "pdf" ? assets.a4Pdf : assets.sharePng;
+    const filename = buyBnakDownloadName(profile, format === "pdf" ? "a4" : "image");
+    const file = new File([blob], filename, { type: blob.type });
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: BUY_BNAK_COPY.title, text: assets.shareText });
+        return;
+      } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
-        toast.error("Sharing was unavailable. Download the image instead.");
-      });
-    } else if (navigator.share) {
-      navigator.share({ title: BUY_BNAK_COPY.title, text: assets.shareText, url: assets.profileUrl }).catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
-        toast.error("Sharing was unavailable. Download the image instead.");
-      });
-    } else {
-      downloadBuyBnakBlob(assets.sharePng, buyBnakDownloadName(profile, "image"));
-      toast.success("Shareable image downloaded.");
+      }
     }
+    downloadBuyBnakBlob(blob, filename);
+    toast.success(`Poster downloaded as ${format.toUpperCase()}.`);
   }
 
-  const shareUrl = origin && profile ? buyBnakProfileUrl(origin, profile.memberNumber) : "";
-  const whatsappText = profile && shareUrl ? buyBnakShareText(profile, shareUrl) : BUY_BNAK_COPY.title;
   const ready = Boolean(assets) && !generating;
 
   return <>
@@ -99,7 +95,7 @@ function MemberBuyBnak() {
       {profile ? <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 overflow-hidden rounded-2xl border bg-card p-4 sm:p-5">
           {assets ? <img src={assets.previewUrl} alt={`Personalized BUY BNAK poster for ${profile.businessName}`} className="mx-auto h-auto w-full max-w-2xl rounded-lg bg-card" /> : <div className="grid aspect-[4/5] w-full place-items-center rounded-lg bg-card p-8 text-center">
-            <div>{generating ? <Loader2 className="mx-auto h-9 w-9 animate-spin text-primary" /> : <ImageDown className="mx-auto h-9 w-9 text-primary" />}<p className="mt-4 font-semibold text-primary">{generating ? "Preparing your poster, PDFs and QR code…" : "Your personalized preview will appear here."}</p></div>
+            <div>{error ? <ImageDown className="mx-auto h-9 w-9 text-primary" /> : <Loader2 className="mx-auto h-9 w-9 animate-spin text-primary" />}<p className="mt-4 font-semibold text-primary">{error ? "Preview unavailable" : "Preparing your poster…"}</p></div>
           </div>}
         </div>
 
@@ -109,17 +105,14 @@ function MemberBuyBnak() {
           <p className="mt-1 font-mono font-bold text-muted-foreground">{profile.memberNumber}</p>
           <p className="mt-4 text-sm leading-6 text-muted-foreground">Your QR code opens only this business’s campaign profile. It does not create a public directory or reveal your private contact and identity details.</p>
 
-          {error ? <p role="alert" className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
+          {error ? <div className="mt-4 grid gap-2">
+            <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
+            <Button variant="outline" onClick={() => void generate()}>Try again</Button>
+          </div> : null}
           <div className="mt-5 grid gap-3">
-            <Button size="lg" className="min-h-11 w-full whitespace-normal" disabled={generating} onClick={() => void generate()}>{generating ? <Loader2 className="animate-spin" /> : <RefreshCw />} Generate My Poster</Button>
-            <Button size="lg" variant="accent" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.a4Pdf, buyBnakDownloadName(profile, "a4")); }}><Download /> Download A4 PDF</Button>
-            <Button size="lg" variant="outline" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.stickerPdf, buyBnakDownloadName(profile, "sticker")); }}><Sticker /> Window Sticker PDF</Button>
-            <Button size="lg" variant="outline" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={() => { if (assets) downloadBuyBnakBlob(assets.sharePng, buyBnakDownloadName(profile, "image")); }}><ImageDown /> Download Shareable Image</Button>
-            <Button asChild size="lg" className="min-h-11 w-full whitespace-normal"><a href={`https://wa.me/?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noreferrer"><MessageCircle /> Share on WhatsApp</a></Button>
-            <Button size="lg" variant="secondary" className="min-h-11 w-full whitespace-normal" disabled={!ready} onClick={shareImage}><Share2 /> Share to Other Apps</Button>
+            <Button size="lg" disabled={!ready} onClick={() => void sharePoster("pdf")}><Share2 /> Share PDF</Button>
+            <Button size="lg" variant="outline" disabled={!ready} onClick={() => void sharePoster("png")}><Share2 /> Share PNG</Button>
           </div>
-          <p className="mt-4 text-xs leading-5 text-muted-foreground">A4 is 210 × 297 mm and the square window sticker is 148 × 148 mm, both prepared at 300 DPI. WhatsApp receives your campaign message and QR profile link; attach the downloaded image when posting. Other supported apps can receive the image directly.</p>
-          <p className="mt-3 text-xs leading-5 text-muted-foreground">Campaign materials use your saved registration and do not confirm payment, verification or membership activation.</p>
         </div>
       </div> : <div className="rounded-2xl border bg-card p-5 sm:p-6">
         <h2 className="font-display text-xl font-extrabold text-primary">Your poster unlocks with an active membership</h2>

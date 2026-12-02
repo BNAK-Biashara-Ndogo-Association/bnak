@@ -2,11 +2,9 @@ import { BUY_BNAK_COPY, POSTER_FORMATS, buyBnakFileName, buyBnakProfileUrl, buyB
 
 export type BuyBnakAssets = {
   previewUrl: string;
-  profileUrl: string;
   shareText: string;
   sharePng: Blob;
   a4Pdf: Blob;
-  stickerPdf: Blob;
 };
 
 type Palette = {
@@ -202,15 +200,12 @@ export async function buildBuyBnakAssets(profile: BuyBnakProfile, origin: string
 
   const sharePng = await renderPoster("share", profile, qrSource, palette);
   const a4Png = await renderPoster("a4", profile, qrSource, palette);
-  const stickerPng = await renderPoster("sticker", profile, qrSource, palette);
-  const [a4Pdf, stickerPdf] = await Promise.all([renderPdf("a4", a4Png), renderPdf("sticker", stickerPng)]);
+  const a4Pdf = await renderPdf("a4", a4Png);
   return {
     previewUrl: URL.createObjectURL(sharePng),
-    profileUrl,
     shareText: buyBnakShareText(profile, profileUrl),
     sharePng,
     a4Pdf,
-    stickerPdf,
   };
 }
 
