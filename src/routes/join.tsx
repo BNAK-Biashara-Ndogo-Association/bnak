@@ -667,8 +667,9 @@ function Join({ who }: { who: RegistrationMode }) {
         {PARTNERSHIP_FEES.map((f) => <Button key={f.id} asChild variant="outline" className="h-auto min-h-56 flex-col items-start whitespace-normal rounded-2xl border-2 bg-card p-5 text-left transition-[transform,background-color,border-color] duration-150 hover:border-primary/50 active:scale-[0.985] active:border-primary active:bg-secondary focus-visible:ring-2 focus-visible:ring-primary">
           <Link to="/partners" search={{ tier: f.id }} hash="register" aria-label={`Select ${f.name}, ${f.price}`}>
             <span className="flex w-full flex-wrap items-start justify-between gap-2 font-display text-xl font-bold text-primary"><span>{f.name}</span><span className="text-accent">{f.price}</span></span>
-            <span className="mt-2 text-sm font-normal text-muted-foreground">{f.note} Company partnership fee.</span>
-            <span className="mt-3 grid gap-1 text-sm font-normal"><span>✓ Partner KYC & Area of Partnership</span><span>✓ Pay online with M-Pesa</span><span>✓ Downloadable Partner Poster</span></span>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm font-normal">
+              {f.perks.map((perk) => <li key={perk}>{perk}</li>)}
+            </ul>
             <span className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-semibold text-primary">Tap to select <ChevronRight /></span>
           </Link>
         </Button>)}

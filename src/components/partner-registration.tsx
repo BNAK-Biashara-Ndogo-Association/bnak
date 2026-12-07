@@ -84,12 +84,19 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
     <p className="font-semibold">Choose your partner package</p>
     {draftChoicePending ? <Button variant="outline" onClick={() => { setTier(savedTier); setDraftChoicePending(false); }}>Continue saved registration</Button> : null}
     <div className="grid gap-3 sm:grid-cols-2">{PARTNERSHIP_FEES.map((f) => <Button key={f.id} type="button" variant="outline" onClick={() => { setTier(f.id); setPackageSelected(true); setDraftChoicePending(false); }} aria-label={`Select ${f.name}, ${f.price}`} className="h-auto min-h-32 flex-col items-start whitespace-normal rounded-2xl border-2 bg-card p-5 text-left hover:border-primary/50">
-      <span className="font-display text-lg font-bold text-primary">{f.name}</span><span className="text-xl font-bold text-accent">{f.price}</span><span className="text-sm font-normal text-muted-foreground">{f.note}</span>
+      <span className="font-display text-lg font-bold text-primary">{f.name}</span>
+      <span className="text-xl font-bold text-accent">{f.price}</span>
+      <span className="mt-2 grid gap-1 text-sm font-normal text-muted-foreground">
+        {f.perks.map((perk) => <span key={perk}>{perk}</span>)}
+      </span>
     </Button>)}</div>
   </div>;
   const chosen = <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-2 border-primary bg-secondary p-4">
     <span className="min-w-0"><span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</span><span className="block font-display text-lg font-bold text-primary">{selected.name} · {current ? `KSh ${current.fee.toLocaleString("en-KE")}` : selected.price}</span></span>
     <Button type="button" variant="outline" size="sm" onClick={() => { setTier(null); if (current) setApplicationId(crypto.randomUUID()); setCurrent(null); setSession(null); }}><ArrowLeft className="h-4 w-4" /> Change package</Button>
+    {!current ? <ul className="col-span-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+      {selected.perks.map((perk) => <li key={perk}>{perk}</li>)}
+    </ul> : null}
   </div>;
   if (!user) return <div className="mt-5 grid gap-4 rounded-2xl border bg-card p-5">
     {chosen}

@@ -109,10 +109,32 @@ export const SERVICES: Service[] = [
   },
 ];
 
-/** Company partnership fees. */
+/** Company partnership packages. */
 export const PARTNERSHIP_FEES = [
-  { id: "county", name: "County Market Partner", amount: 15000, price: "KSh 15,000", note: "Partner with BNAK members in one county." },
-  { id: "national", name: "National Market Partner", amount: 20000, price: "KSh 20,000", note: "Partner with BNAK members across Kenya." },
+  {
+    id: "county",
+    name: "County Market Partner",
+    amount: 15000,
+    price: "KSh 15,000",
+    perks: [
+      "Be part of the county MSME network.",
+      "Access local markets.",
+      "Promote your brand.",
+      "Build business connections.",
+    ],
+  },
+  {
+    id: "national",
+    name: "National Market Partner",
+    amount: 20000,
+    price: "KSh 20,000",
+    perks: [
+      "Be part of the national MSME network.",
+      "Access all 47 county markets.",
+      "Promote your brand nationwide.",
+      "Build strategic partnerships.",
+    ],
+  },
 ] as const;
 
 export const FEE_LABEL = "One-time Program Onboarding & Platform Support Fee";
