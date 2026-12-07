@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, HeartHandshake, QrCode, ShoppingBag } from "lucide-react";
 
@@ -7,14 +8,12 @@ import { BUY_BNAK_COPY } from "@/lib/buy-bnak-rules";
 
 export const Route = createFileRoute("/buy-bnak/")({
   staticData: { sitemap: true },
-  head: () => ({ meta: [
-    { title: "Buy BNAK — Support Local Kenyan Businesses" },
-    { name: "description", content: "Join the Buy BNAK movement: buy from Kenyan small businesses, strengthen local jobs and grow Kenya together. Make buying local a habit." },
-    { property: "og:title", content: "Buy BNAK — Support Local Kenyan Businesses" },
-    { property: "og:description", content: "Join the Buy BNAK movement: buy from Kenyan small businesses, strengthen local jobs and grow Kenya together. Make buying local a habit." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => pageSeo({
+    path: "/buy-bnak",
+    title: "Buy BNAK — Support Local Kenyan Businesses",
+    description: "Join the Buy BNAK movement: buy from Kenyan small businesses, strengthen local jobs and grow Kenya together. Make buying local a habit.",
+    image: "market",
+  }),
   component: BuyBnakCampaign,
 });
 

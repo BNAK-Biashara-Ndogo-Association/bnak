@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageHeader, Section } from "@/components/site-parts";
@@ -5,12 +6,11 @@ import { SITE } from "@/lib/site-data";
 
 export const Route = createFileRoute("/terms")({
   staticData: { sitemap: true },
-  head: () => ({ meta: [
-    { title: "BNAK Platform Terms & Conditions" },
-    { name: "description", content: "The standard terms for using BNAK membership, registration, payments, events, BNAK KAZI and all other platform services." },
-    { property: "og:title", content: "BNAK Platform Terms & Conditions" },
-    { property: "og:description", content: "One set of terms covering BNAK membership, payments, events and BNAK KAZI." },
-  ] }),
+  head: () => pageSeo({
+    path: "/terms",
+    title: "BNAK Platform Terms & Conditions",
+    description: "The standard terms for using BNAK membership, registration, payments, events, BNAK KAZI and all other platform services.",
+  }),
   component: Terms,
 });
 

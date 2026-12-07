@@ -91,19 +91,11 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   staticData: { sitemap: false },
   head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Biashara Ndogo Association of Kenya (BNAK)" },
-      { name: "description", content: "Empowering Kenyan MSMEs" },
       { name: "author", content: "Biashara Ndogo Association of Kenya" },
-      { property: "og:title", content: "Biashara Ndogo Association of Kenya (BNAK)" },
-      { property: "og:description", content: "Empowering Kenyan MSMEs" },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
       { name: "theme-color", content: "#1D5FAA" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -131,7 +123,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en-KE">
       <head>
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: moduleLoadRecoveryScript }} />

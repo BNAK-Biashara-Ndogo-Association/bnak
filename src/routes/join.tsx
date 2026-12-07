@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Briefcase, Camera, Check, FileUp, HelpCircle, ImageIcon, MessageCircle, ChevronLeft, ChevronRight, Loader2, Package, User, UserPlus } from "lucide-react";
@@ -46,15 +47,11 @@ export const Route = createFileRoute("/join")({
     const who = parseRegistrationMode(search["who"]);
     return { ...(tier ? { tier } : {}), ...(who ? { who } : {}) };
   },
-  head: () => ({
-    meta: [
-      { title: "Join BNAK — Kenya MSME Membership & KYC Registration" },
-      { name: "description", content: "Register your Kenyan or EAC business with BNAK in three simple steps. Membership packages from KSh 350 with secure KYC and M-Pesa payment." },
-      { property: "og:title", content: "Join BNAK — Kenya MSME Membership & KYC Registration" },
-      { property: "og:description", content: "Register your Kenyan or EAC business with BNAK in three simple steps. Membership packages from KSh 350 with secure KYC and M-Pesa payment." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
+  head: () => pageSeo({
+    path: "/join",
+    title: "Join BNAK | Small Business Membership Registration",
+    description: "Compare BNAK membership packages, including Startup Plus, and register online. Complete KYC and pay with M-Pesa. EAC business registration support is also available.",
+    image: "market",
   }),
   component: JoinRoute,
 });

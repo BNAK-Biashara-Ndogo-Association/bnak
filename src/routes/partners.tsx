@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { Building2, MapPin, Search, SlidersHorizontal } from "lucide-react";
@@ -28,14 +29,12 @@ const filterInput = "mt-1.5 min-h-12 w-full rounded-xl border bg-background px-3
 
 export const Route = createFileRoute("/partners")({
   staticData: { sitemap: true },
-  head: () => ({ meta: [
-    { title: "BNAK Partnerships & News — Partner with Kenyan SMEs" },
-    { name: "description", content: "Explore approved BNAK County and National Partners, filter by location and partnership area, or register your company and pay online." },
-    { property: "og:title", content: "BNAK Partnerships & News — Partner with Kenyan SMEs" },
-    { property: "og:description", content: "Explore approved BNAK County and National Partners, filter by location and partnership area, or register your company and pay online." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => pageSeo({
+    path: "/partners",
+    title: "County & National Market Partners in Kenya | BNAK",
+    description: "Explore approved BNAK County and National Partners, filter by location and partnership area, or register your company and pay online.",
+    image: "tradeFair",
+  }),
   validateSearch: (search: Record<string, unknown>): PartnerSearch => {
     const name = textSearch(search["name"]);
     const county = textSearch(search["county"]);

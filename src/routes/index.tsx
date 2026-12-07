@@ -1,3 +1,4 @@
+import { homeStructuredData, pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Accessibility,
@@ -43,23 +44,18 @@ import { BUY_BNAK_COPY } from "@/lib/buy-bnak-rules";
 
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
-  head: () => ({
-    meta: [
-      { title: "BNAK — Biashara Ndogo Association of Kenya | MSME Support" },
-      {
-        name: "description",
-        content:
-          "Join BNAK, Kenya's association for small businesses. Get training, loan introductions, markets and KYC registration in all 47 counties from KSh 350.",
-      },
-      { property: "og:title", content: "BNAK — Biashara Ndogo Association of Kenya | MSME Support" },
-      {
-        property: "og:description",
-        content: "Join BNAK, Kenya's association for small businesses. Get training, loan introductions, markets and KYC registration in all 47 counties from KSh 350.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => {
+    const page = pageSeo({
+      path: "/",
+      title: "BNAK | Small Business Association in Kenya",
+      description: "BNAK supports Kenyan small businesses across all 47 counties with training, market access and introductions to financing partners. Explore membership and apply online.",
+      image: "market",
+    });
+    return {
+      ...page,
+      scripts: [{ type: "application/ld+json", children: JSON.stringify(homeStructuredData) }],
+    };
+  },
   component: Home,
 });
 

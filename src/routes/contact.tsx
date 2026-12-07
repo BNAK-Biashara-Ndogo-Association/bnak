@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Clock, Loader2, Mail, MessageCircle, Phone } from "lucide-react";
@@ -15,22 +16,10 @@ export const Route = createFileRoute("/contact")({
     const subject = typeof search["subject"] === "string" ? search["subject"] : undefined;
     return subject ? { subject } : {};
   },
-  head: () => ({
-    meta: [
-      { title: "Contact BNAK — Call 0711422163 or Email Us" },
-      {
-        name: "description",
-        content:
-          "Contact the Biashara Ndogo Association of Kenya by phone, WhatsApp or email at partnerships@biasharandogo.com. We reply within two working days.",
-      },
-      { property: "og:title", content: "Contact BNAK — Call 0711422163 or Email Us" },
-      {
-        property: "og:description",
-        content: "Contact the Biashara Ndogo Association of Kenya by phone, WhatsApp or email at partnerships@biasharandogo.com. We reply within two working days.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
+  head: () => pageSeo({
+    path: "/contact",
+    title: "Contact BNAK | Phone, WhatsApp & Email",
+    description: "Contact the Biashara Ndogo Association of Kenya by phone, WhatsApp or email at partnerships@biasharandogo.com. We reply within two working days.",
   }),
   component: Contact,
 });

@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, FileText } from "lucide-react";
@@ -10,14 +11,12 @@ import { submitLoanApplication } from "@/lib/site-forms.functions";
 
 export const Route = createFileRoute("/loans")({
   staticData: { sitemap: true },
-  head: () => ({ meta: [
-    { title: "Small Business Loan Application Kenya | BNAK" },
-    { name: "description", content: "BNAK members apply online for business loans matched with partner SACCOs and banks. Simple, secure application with a reference number." },
-    { property: "og:title", content: "Small Business Loan Application Kenya | BNAK" },
-    { property: "og:description", content: "BNAK members apply online for business loans matched with partner SACCOs and banks. Simple, secure application with a reference number." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => pageSeo({
+    path: "/loans",
+    title: "Small Business Loan Applications in Kenya | BNAK",
+    description: "BNAK members apply online for business loans matched with partner SACCOs and banks. Simple, secure application with a reference number.",
+    image: "finance",
+  }),
   component: Loans,
 });
 

@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 
@@ -10,22 +11,11 @@ export const Route = createFileRoute("/services")({
     const s = typeof search["s"] === "string" ? search["s"] : undefined;
     return s ? { s } : {};
   },
-  head: () => ({
-    meta: [
-      { title: "BNAK Services — Training, Finance & Markets for MSMEs" },
-      {
-        name: "description",
-        content:
-          "Explore BNAK programmes for Kenyan small businesses: training, loan introductions, trade fairs, compliance help and membership packages.",
-      },
-      { property: "og:title", content: "BNAK Services — Training, Finance & Markets for MSMEs" },
-      {
-        property: "og:description",
-        content: "Explore BNAK programmes for Kenyan small businesses: training, loan introductions, trade fairs, compliance help and membership packages.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
+  head: () => pageSeo({
+    path: "/services",
+    title: "Small Business Support Services in Kenya | BNAK",
+    description: "Explore BNAK programmes for Kenyan small businesses: training, loan introductions, trade fairs, compliance help and membership packages.",
+    image: "tradeFair",
   }),
   component: Services,
 });

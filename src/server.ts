@@ -63,16 +63,17 @@ export default {
       if (section) {
         return new Response(null, {
           status: 302,
-          headers: { location: `/admin?next=${section}`, "cache-control": "no-store" },
+          headers: { location: `/admin?next=${section}`, "cache-control": "no-store", "x-robots-tag": "noindex" },
         });
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response);
-      if (!isPageRequest || adminPath !== "/admin") return normalized;
+      if (!isPageRequest || !/^\/(?:admin|auth|member|reset-password)(?:\/|$)/i.test(pathname)) return normalized;
 
       const headers = new Headers(normalized.headers);
-      headers.set("cache-control", "private, no-store");
+      headers.set("x-robots-tag", "noindex");
+      if (adminPath === "/admin") headers.set("cache-control", "private, no-store");
       return new Response(normalized.body, {
         status: normalized.status,
         statusText: normalized.statusText,

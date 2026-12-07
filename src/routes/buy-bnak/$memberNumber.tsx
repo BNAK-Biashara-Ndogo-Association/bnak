@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { getPublicBuyBnakProfile } from "@/lib/buy-bnak.functions";
 import { BUY_BNAK_COPY } from "@/lib/buy-bnak-rules";
 import { MEMBERSHIP_STATUS_LABEL, type MembershipStatus } from "@/lib/membership-status";
+import { pageSeo } from "@/lib/seo";
 
 const STATUS_TONE: Record<string, string> = {
   ACTIVE: "bg-brand-green text-primary-foreground", EXPIRING_SOON: "bg-accent text-accent-foreground",
@@ -21,15 +22,15 @@ export const Route = createFileRoute("/buy-bnak/$memberNumber")({
   staticData: { sitemap: false },
   loader: ({ context, params }) => context.queryClient.ensureQueryData(publicProfileQuery(params.memberNumber)),
   head: ({ loaderData }) => {
-    const businessName = loaderData?.businessName;
-    return { meta: [
-      { title: businessName ? `${businessName} — Proud BNAK Member` : "BNAK member campaign profile" },
-      { name: "description", content: businessName ? `Support ${businessName} and join the BUY BNAK movement to grow Kenyan small businesses.` : "A BNAK member campaign profile." },
-      { property: "og:title", content: businessName ? `${businessName} — Proud BNAK Member` : "BUY BNAK" },
-      { property: "og:description", content: BUY_BNAK_COPY.message },
-      { property: "og:type", content: "profile" },
-      { name: "twitter:card", content: "summary" },
-    ] };
+    if (!loaderData) return {
+      meta: [{ title: "Campaign Profile Unavailable | BUY BNAK" }, { name: "robots", content: "noindex" }],
+    };
+    return pageSeo({
+      path: `/buy-bnak/${encodeURIComponent(loaderData.memberNumber)}`,
+      title: `${loaderData.businessName} | BUY BNAK`,
+      description: `Support ${loaderData.businessName} and join BUY BNAK to grow Kenyan small businesses.`,
+      type: "profile",
+    });
   },
   component: PublicBuyBnakProfile,
 });

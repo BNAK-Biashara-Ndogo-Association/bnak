@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { PageHeader, Section } from "@/components/site-parts";
@@ -7,14 +8,11 @@ import { FAQS } from "@/lib/site-data";
 
 export const Route = createFileRoute("/faq")({
   staticData: { sitemap: true },
-  head: () => ({ meta: [
-    { title: "BNAK FAQ — Registration, Packages, Payment & Membership" },
-    { name: "description", content: "Short answers about BNAK, registration, packages, M-Pesa payment, membership, partnerships, benefits, updating details and contact." },
-    { property: "og:title", content: "BNAK FAQ — Registration, Packages, Payment & Membership" },
-    { property: "og:description", content: "Short answers about BNAK, registration, packages, M-Pesa payment, membership, partnerships, benefits, updating details and contact." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => pageSeo({
+    path: "/faq",
+    title: "BNAK Membership FAQ | Packages, Registration & M-Pesa",
+    description: "Find answers about BNAK membership packages, registration, KYC, M-Pesa payments, partnerships and member benefits in Kenya.",
+  }),
   component: Faq,
 });
 

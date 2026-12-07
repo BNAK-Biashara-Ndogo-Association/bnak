@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -6,14 +7,12 @@ import { GALLERY } from "@/lib/site-data";
 
 export const Route = createFileRoute("/gallery")({
   staticData: { sitemap: true },
-  head: () => ({ meta: [
-    { title: "BNAK Gallery — Kenyan MSME Events & Trade Fairs" },
-    { name: "description", content: "Photos from BNAK trade fairs, trainings and youth, women and agribusiness programmes supporting small businesses across Kenya." },
-    { property: "og:title", content: "BNAK Gallery — Kenyan MSME Events & Trade Fairs" },
-    { property: "og:description", content: "Photos from BNAK trade fairs, trainings and youth, women and agribusiness programmes supporting small businesses across Kenya." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => pageSeo({
+    path: "/gallery",
+    title: "BNAK Gallery — Kenyan MSME Events & Trade Fairs",
+    description: "Photos from BNAK trade fairs, trainings and youth, women and agribusiness programmes supporting small businesses across Kenya.",
+    image: "tradeFair",
+  }),
   component: Gallery,
 });
 

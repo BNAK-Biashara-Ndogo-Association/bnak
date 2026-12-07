@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { CalendarDays, CheckCircle2 } from "lucide-react";
@@ -19,14 +20,12 @@ const sessionsQuery = queryOptions({
 export const Route = createFileRoute("/biashara-monday")({
   staticData: { sitemap: true },
   loader: ({ context }) => context.queryClient.ensureQueryData(sessionsQuery),
-  head: () => ({ meta: [
-    { title: "Biashara Monday — Weekly Business Sessions | BNAK" },
-    { name: "description", content: "Every Monday, KSh 1,000 per session: business ideas, capital, marketing, pricing, finance, digital business and careers, with downloadable notes." },
-    { property: "og:title", content: "Biashara Monday — Your Business. Your Monday. Your Next Move." },
-    { property: "og:description", content: "Weekly BNAK business sessions with lesson notes, guides, templates and exercises. Pay with M-Pesa." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => pageSeo({
+    path: "/biashara-monday",
+    title: "Biashara Monday | Business Training for Kenyan SMEs",
+    description: "Every Monday, KSh 1,000 per session: business ideas, capital, marketing, pricing, finance, digital business and careers, with downloadable notes.",
+    image: "training",
+  }),
   component: BiasharaMondayPage,
 });
 

@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageHeader, Section } from "@/components/site-parts";
@@ -5,22 +6,11 @@ import { SITE, TIMELINE, VALUES } from "@/lib/site-data";
 
 export const Route = createFileRoute("/about")({
   staticData: { sitemap: true },
-  head: () => ({
-    meta: [
-      { title: "About BNAK — Kenya's Small Business Association" },
-      {
-        name: "description",
-        content:
-          "Learn how the Biashara Ndogo Association of Kenya supports MSMEs, traders and SMEs county by county with training, finance and market access.",
-      },
-      { property: "og:title", content: "About BNAK — Kenya's Small Business Association" },
-      {
-        property: "og:description",
-        content: "Learn how the Biashara Ndogo Association of Kenya supports MSMEs, traders and SMEs county by county with training, finance and market access.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
+  head: () => pageSeo({
+    path: "/about",
+    title: "About BNAK — Kenya's Small Business Association",
+    description: "Learn how the Biashara Ndogo Association of Kenya supports MSMEs, traders and SMEs county by county with training, finance and market access.",
+    image: "market",
   }),
   component: About,
 });

@@ -1,3 +1,4 @@
+import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Clock, MapPin, Users } from "lucide-react";
 
@@ -16,22 +17,11 @@ const eventLocationsQuery = queryOptions({ queryKey: ["event-locations"], queryF
 export const Route = createFileRoute("/resources")({
   staticData: { sitemap: true },
   loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(eventFeesQuery), context.queryClient.ensureQueryData(eventLocationsQuery)]),
-  head: () => ({
-    meta: [
-      { title: "BNAK Resources — Guides & Training for Kenyan MSMEs" },
-      {
-        name: "description",
-        content:
-          "Free guides, training sessions and answers to common questions for Kenyan small businesses, traders and SMEs from BNAK.",
-      },
-      { property: "og:title", content: "BNAK Resources — Guides & Training for Kenyan MSMEs" },
-      {
-        property: "og:description",
-        content: "Free guides, training sessions and answers to common questions for Kenyan small businesses, traders and SMEs from BNAK.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
+  head: () => pageSeo({
+    path: "/resources",
+    title: "BNAK Resources — Guides & Training for Kenyan MSMEs",
+    description: "Free guides, training sessions and answers to common questions for Kenyan small businesses, traders and SMEs from BNAK.",
+    image: "training",
   }),
   component: Resources,
 });
