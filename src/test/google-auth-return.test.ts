@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { googleRegistrationTarget, googleReturnAfterSignIn, safeGoogleReturn } from "@/lib/google-auth-return";
 
 describe("Google registration return", () => {
-  it("retains Startup SME after signing in or creating an account", () => {
+  it("retains Startup Plus after signing in or creating an account", () => {
     expect(googleRegistrationTarget({ tier: "startup" })).toBe("/join?tier=startup&who=self");
     expect(googleRegistrationTarget({ partner: "national" })).toBe("/partners?tier=national#register");
     expect(safeGoogleReturn("/partners?tier=county#register")).toBe("/partners?tier=county#register");

@@ -556,6 +556,7 @@ function Join({ who }: { who: RegistrationMode }) {
   }
 
   const tier = getMembershipTier(v.membershipType);
+  const feeLabel = tier?.id === "startup" ? "Annual membership fee" : FEE_LABEL;
 
   function choosePackage(id: string) {
     const selectedTier = getMembershipTier(id);
@@ -716,7 +717,7 @@ function Join({ who }: { who: RegistrationMode }) {
         <p className="mt-6 rounded-xl bg-secondary p-4 text-sm">
           {tier?.name} package · {tier?.price}
           <br />
-          <span className="text-muted-foreground">{FEE_LABEL}. Your membership activates once your M-Pesa payment is verified.</span>
+          <span className="text-muted-foreground">{feeLabel}. Your membership activates once your M-Pesa payment is verified.</span>
         </p>
         {paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <MpesaPhoneChoice registeredPhone={v.phone} busy={paying} label={`Pay ${tier?.price ?? ""} with M-Pesa`} onPay={(phone) => void startFirstPayment(phone)} />}
         {paymentNotice ? <p role={paymentSession ? "status" : "alert"} className={`mt-3 text-sm ${paymentSession ? "text-muted-foreground" : "text-destructive"}`}>{paymentNotice}</p> : null}
@@ -965,7 +966,7 @@ function Join({ who }: { who: RegistrationMode }) {
                 {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email}<br />{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
               </div>
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">
-                <span className="font-semibold">{FEE_LABEL}</span>
+                <span className="font-semibold">{feeLabel}</span>
                 <br />
                 <span className="text-muted-foreground">Save your application, then choose the phone number where you want to receive the M-Pesa prompt.</span>
               </p>

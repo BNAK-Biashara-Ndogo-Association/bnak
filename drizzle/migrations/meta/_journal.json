@@ -358,6 +358,13 @@
       "when": 1796198400000,
       "tag": "0050_discard_unpaid_membership_application",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796601600000,
+      "tag": "0051_startup_plus_membership_rank",
+      "breakpoints": true
     }
   ]
 }
