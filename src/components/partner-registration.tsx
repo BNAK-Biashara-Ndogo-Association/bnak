@@ -62,7 +62,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [current, setCurrent] = useState<{ id: string; reference: string } | null>(null);
+  const [current, setCurrent] = useState<{ id: string; reference: string; fee: number } | null>(null);
   const [session, setSession] = useState<MpesaPaymentSession | null>(null);
   const [payPhone, setPayPhone] = useState("");
   const submit = useServerFn(submitPartnerApplication);
@@ -88,7 +88,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
     </Button>)}</div>
   </div>;
   const chosen = <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-2 border-primary bg-secondary p-4">
-    <span className="min-w-0"><span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</span><span className="block font-display text-lg font-bold text-primary">{selected.name} · {selected.price}</span></span>
+    <span className="min-w-0"><span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</span><span className="block font-display text-lg font-bold text-primary">{selected.name} · {current ? `KSh ${current.fee.toLocaleString("en-KE")}` : selected.price}</span></span>
     <Button type="button" variant="outline" size="sm" onClick={() => { setTier(null); if (current) setApplicationId(crypto.randomUUID()); setCurrent(null); setSession(null); }}><ArrowLeft className="h-4 w-4" /> Change package</Button>
   </div>;
   if (!user) return <div className="mt-5 grid gap-4 rounded-2xl border bg-card p-5">
@@ -109,7 +109,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
     const result = await submit({ data: parsed.data }).catch(() => null);
     setBusy(false);
     if (!result?.ok) { setMessage(result?.message ?? "Registration could not be saved. Please try again."); return; }
-    setCurrent({ id: result.id, reference: result.reference });
+    setCurrent({ id: result.id, reference: result.reference, fee: result.fee });
     localStorage.removeItem(PARTNER_DRAFT_KEY);
     void qc.invalidateQueries({ queryKey: ["partner-applications"] });
   }
@@ -119,8 +119,8 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
     if (!result) return "The M-Pesa prompt could not be started. Please try again.";
     return result.ok ? result.session : result.message;
   }
-  async function onPay(id: string, reference: string, phone: string) {
-    setCurrent({ id, reference }); setBusy(true); setMessage(""); setPayPhone(phone);
+  async function onPay(id: string, phone: string) {
+    setBusy(true); setMessage(""); setPayPhone(phone);
     const r = await startPay(id, phone); setBusy(false);
     if (typeof r === "string") setMessage(r); else setSession(r);
   }
@@ -140,7 +140,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
       {session ? <MpesaPaymentStatusPanel session={session} purpose="partner" reference={current.reference} phone={payPhone}
         onPaid={() => { void qc.invalidateQueries({ queryKey: ["partner-applications"] }); }}
         onRetry={(phone) => { setPayPhone(phone); return startPay(current.id, phone); }} />
-        : <MpesaPhoneChoice registeredPhone={form.phone || null} busy={busy} label="Pay partnership fee with M-Pesa" onPay={(phone) => void onPay(current.id, current.reference, phone)} />}
+        : <MpesaPhoneChoice registeredPhone={form.phone || null} busy={busy} label="Pay partnership fee with M-Pesa" onPay={(phone) => void onPay(current.id, phone)} />}
       {message ? <p role="alert" className="mt-3 text-sm text-destructive">{message}</p> : null}
       <Button variant="ghost" className="mt-3" onClick={() => { setCurrent(null); setSession(null); setApplicationId(crypto.randomUUID()); }}>Register another partner</Button>
     </div> : <>
@@ -148,7 +148,7 @@ export function PartnerRegistration({ initialTier }: { initialTier?: PartnerTier
         <p className="font-semibold text-primary">Awaiting payment</p>
         <ul className="mt-3 grid gap-2">{pending.map((a) => <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border p-3">
           <span className="min-w-0 text-sm"><span className="block truncate font-semibold">{a.company_name}</span>{partnerTierName(a.tier)} · KSh {a.fee.toLocaleString()} · {a.reference}</span>
-          <Button size="sm" onClick={() => { setTier(a.tier as PartnerTier); setForm((f) => ({ ...f, phone: a.phone })); setCurrent({ id: a.id, reference: a.reference }); }}>Pay now</Button>
+          <Button size="sm" onClick={() => { setTier(a.tier as PartnerTier); setForm((f) => ({ ...f, phone: a.phone })); setCurrent({ id: a.id, reference: a.reference, fee: a.fee }); }}>Pay now</Button>
         </li>)}</ul>
       </div> : null}
       <form noValidate onSubmit={(e) => void onSubmit(e)} className="grid gap-5 rounded-2xl border bg-card p-5">

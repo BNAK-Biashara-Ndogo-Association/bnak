@@ -22,19 +22,20 @@ export const submitPartnerApplication = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => partnerApplicationSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: existing } = await context.supabase.from("partner_applications").select("id,reference").eq("id", data.applicationId).eq("user_id", context.userId).maybeSingle();
-    if (existing) return { ok: true as const, id: existing.id, reference: existing.reference };
+    const { data: existing } = await context.supabase.from("partner_applications").select("id,reference,fee").eq("id", data.applicationId).eq("user_id", context.userId).maybeSingle();
+    if (existing) return { ok: true as const, ...existing };
     const reference = partnerReference(data.applicationId);
+    const fee = partnerFee(data.tier);
     const { error } = await context.supabase.from("partner_applications").insert({
       id: data.applicationId, user_id: context.userId, reference,
       company_name: data.companyName, organisation_type: data.organisationType, registration_number: data.registrationNumber,
       contact_person: data.contactPerson, contact_position: data.position, phone: data.phone, email: data.email,
-      partnership_areas: [data.areaDescription], tier: data.tier, county: data.tier === "county" ? data.county ?? null : null, fee: partnerFee(data.tier),
+      partnership_areas: [data.areaDescription], tier: data.tier, county: data.tier === "county" ? data.county ?? null : null, fee,
       commission_requested: false,
       commission_status: "not_requested",
     });
     if (error) { console.error("Partner application failed", error.message); return { ok: false as const, message: "Registration could not be saved. Please try again." }; }
-    return { ok: true as const, id: data.applicationId, reference };
+    return { ok: true as const, id: data.applicationId, reference, fee };
   });
 
 export const startPartnerPayment = createServerFn({ method: "POST" })

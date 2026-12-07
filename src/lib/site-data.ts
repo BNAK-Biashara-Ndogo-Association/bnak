@@ -111,8 +111,8 @@ export const SERVICES: Service[] = [
 
 /** Company partnership fees. */
 export const PARTNERSHIP_FEES = [
-  { id: "county", name: "County Market Partner", amount: 6000, price: "KSh 6,000", note: "Partner with BNAK members in one county." },
-  { id: "national", name: "National Market Partner", amount: 10000, price: "KSh 10,000", note: "Partner with BNAK members across Kenya." },
+  { id: "county", name: "County Market Partner", amount: 15000, price: "KSh 15,000", note: "Partner with BNAK members in one county." },
+  { id: "national", name: "National Market Partner", amount: 20000, price: "KSh 20,000", note: "Partner with BNAK members across Kenya." },
 ] as const;
 
 export const FEE_LABEL = "One-time Program Onboarding & Platform Support Fee";
@@ -298,7 +298,7 @@ export const FAQS = [
   { q: "What is BNAK?", a: "Biashara Ndogo Association of Kenya (BNAK) unites, represents and supports small businesses, traders and farmers across Kenya." },
   { q: "How do I register?", a: "Tap Join BNAK, choose your package, sign in with Google or email, fill in your KYC in 3 short steps and pay with M-Pesa. It takes about 3 minutes and needs no document uploads." },
   { q: "Can I register someone else?", a: "Yes. Choose Someone else on the Join page. Sign in to your own account, then enter the applicant's details and pay. Their account is created after successful payment." },
-  { q: "Which packages are available?", a: "Micro Business KSh 350, Farmers KSh 500, Coordinators KSh 500, SME KSh 700, Growth SME KSh 1,000 and Startup Plus KSh 10,000/year. Companies can join as County Market Partner (KSh 6,000) or National Market Partner (KSh 10,000)." },
+  { q: "Which packages are available?", a: `Micro Business KSh 350, Farmers KSh 500, Coordinators KSh 500, SME KSh 700, Growth SME KSh 1,000 and Startup Plus KSh 10,000/year. Companies can join as ${PARTNERSHIP_FEES.map(({ name, price }) => `${name} (${price})`).join(" or ")}.` },
   { q: "Who is the Coordinators Package for?", a: "Grassroots association representatives and business activation agents. You share your area and role, pay KSh 500 and receive Coordinator status with your membership." },
   { q: "How do I pay?", a: "By M-Pesa. You get a prompt on your phone; you can use your registered number or enter another one. If payment fails, tap Retry Payment or Change Number — your details stay saved." },
   { q: "How long does membership last?", a: "12 months from successful payment. You can renew from My Account; expired memberships lock certificates and member benefits until renewed." },
