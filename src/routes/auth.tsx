@@ -1,20 +1,19 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleRegistrationTarget } from "@/lib/google-auth-return";
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Loader2, Mail, User, UserPlus } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowRight, Loader2, Mail } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/account-context";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/site-parts";
-import { accountSchema } from "@/lib/account-rules";
+import { accountContactSchema, accountSchema, KENYAN_SIGNUP_IDENTITY_KEY, validateKenyanSignupIdentity } from "@/lib/account-rules";
 import {
   accountModeForRegistration,
   parseRegistrationMode,
-  shouldAskRegistrationTarget,
   type RegistrationMode,
 } from "@/lib/registration-mode";
 import { normalizePhone } from "@/lib/form-rules";
@@ -47,6 +46,13 @@ export const Route = createFileRoute("/auth")({
 });
 
 const inputClass = "mt-1.5 w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const kenyanContactSchema = accountContactSchema.omit({ fullName: true });
+
+function createSignupClient() {
+  return createClient(import.meta.env["VITE_SUPABASE_URL"], import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
 
 function Account() {
   const { user, loading } = useAccount();
@@ -59,6 +65,12 @@ function Account() {
   const membershipPackage = tier ? getMembershipTier(tier) : undefined;
   const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(accountModeForRegistration(who));
   const mode = assisting ? "signin" : accountMode;
+  const kenyanSignup = !assisting && !eac && !partner && !kazi;
+  const [signupStep, setSignupStep] = useState(0);
+  const [identity, setIdentity] = useState({ idNumber: "", firstName: "", birthYear: "" });
+  const signupClient = useRef<ReturnType<typeof createSignupClient> | null>(null);
+  const [codeRequested, setCodeRequested] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [values, setValues] = useState({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,6 +79,11 @@ function Account() {
 
   function changeMode(next: typeof mode) {
     setMode(next); setError(""); setNotice(""); setCode("");
+    setSignupStep(0);
+    setIdentity({ idNumber: "", firstName: "", birthYear: "" });
+    setCodeRequested(false);
+    setAcceptedTerms(false);
+    signupClient.current = null;
     setValues((previous) => ({ ...previous, password: "", confirmPassword: "" }));
   }
 
@@ -125,17 +142,74 @@ function Account() {
     }
   }
 
+  async function submitKenyanSignup() {
+    if (signupStep === 0) {
+      const parsed = validateKenyanSignupIdentity(identity);
+      if (!parsed.success) throw new Error(parsed.error.issues[0]?.message);
+      setValues((previous) => ({ ...previous, fullName: parsed.data.firstName }));
+      setSignupStep(1);
+      return;
+    }
+
+    const client = signupClient.current ?? (signupClient.current = createSignupClient());
+    if (signupStep === 1) {
+      const contact = kenyanContactSchema.safeParse(values);
+      if (!contact.success) throw new Error(contact.error.issues[0]?.message);
+      if (!codeRequested) {
+        const { email, phone } = contact.data;
+        // Keep the account inaccessible until the applicant verifies the email and chooses a password.
+        const { data, error } = await client.auth.signUp({
+          email,
+          password: crypto.randomUUID(),
+          options: { data: { full_name: identity.firstName.trim(), phone: normalizePhone(phone), verification_email: email } },
+        });
+        if (error) throw error;
+        if (data.session) throw new Error("Email code verification is unavailable. Contact BNAK support.");
+        setValues((previous) => ({ ...previous, email, phone }));
+        setCodeRequested(true);
+        setNotice("Enter the 6-digit code sent to your email.");
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit code from your email.");
+      const { data, error } = await client.auth.verifyOtp({ email: contact.data.email, token: code, type: "signup" });
+      if (error) throw error;
+      if (!data.session) throw new Error("Email verification could not be completed. Please try again.");
+      setSignupStep(2);
+      return;
+    }
+
+    if (signupStep === 2) {
+      const parsed = accountSchema.safeParse(values);
+      if (!parsed.success) throw new Error(parsed.error.issues[0]?.message);
+      setSignupStep(3);
+      return;
+    }
+
+    if (!acceptedTerms) throw new Error("Accept the BNAK terms to complete registration.");
+    const { error: passwordError } = await client.auth.updateUser({ password: values.password });
+    if (passwordError) throw passwordError;
+    const { data, error: sessionError } = await client.auth.getSession();
+    if (sessionError || !data.session) throw new Error("Your setup session expired. Please sign in with your new password.");
+    const { access_token, refresh_token } = data.session;
+    const { error: signInError } = await supabase.auth.setSession({ access_token, refresh_token });
+    if (signInError) throw signInError;
+    try {
+      const age = new Date().getFullYear() - Number(identity.birthYear);
+      sessionStorage.setItem(KENYAN_SIGNUP_IDENTITY_KEY, JSON.stringify({ email: values.email.toLowerCase(), idNumber: identity.idNumber.trim(), age }));
+    } catch { /* The member can enter the details again during KYC. */ }
+    await goToRegistration();
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(""); setNotice(""); setBusy(true);
     try {
-      if (mode === "create") {
+      if (mode === "create" && kenyanSignup) {
+        await submitKenyanSignup();
+      } else if (mode === "create") {
         const parsed = accountSchema.safeParse(values);
         if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check your details");
         // A detached signup client never replaces a helper's current session.
-        const signupClient = createClient(import.meta.env["VITE_SUPABASE_URL"], import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], {
-          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-        });
-        const { data: signup, error: signupError } = await signupClient.auth.signUp({
+        const { data: signup, error: signupError } = await createSignupClient().auth.signUp({
           email: parsed.data.email, password: parsed.data.password,
           options: { emailRedirectTo: emailReturnUrl(), data: { full_name: parsed.data.fullName, phone: normalizePhone(parsed.data.phone), verification_email: parsed.data.email } },
         });
@@ -165,7 +239,9 @@ function Account() {
   async function resend() {
     setBusy(true); setError("");
     try {
-      const { error: resendError } = await supabase.auth.resend({ type: "signup", email: values.email, options: { emailRedirectTo: emailReturnUrl() } });
+      const client = kenyanSignup ? signupClient.current : supabase;
+      if (!client) throw new Error("Request a new verification code to continue.");
+      const { error: resendError } = await client.auth.resend({ type: "signup", email: values.email, ...(kenyanSignup ? {} : { options: { emailRedirectTo: emailReturnUrl() } }) });
       if (resendError) throw resendError;
       setNotice("Another confirmation email has been requested. Check your inbox and spam folder.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Please try again"); }
@@ -177,6 +253,11 @@ function Account() {
   if (user && !assisting) return <div className="flex justify-center py-16"><Loader2 aria-label="Opening member account" className="animate-spin text-primary" /></div>;
 
   const creating = mode === "create";
+  const guided = kenyanSignup && creating;
+  const currentStep = signupStep;
+  const showContact = creating && (!guided || signupStep === 1);
+  const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2));
+  const oldestAdultYear = new Date().getFullYear() - 18;
   return <>
     <PageHeader eyebrow={assisting ? "Register someone else" : "Your account"} title={assisting ? (user ? "Continue to applicant registration" : "Sign in to register someone else") : creating ? "Create your BNAK account" : mode === "verify" ? "Confirm your email" : mode === "forgot" ? "Reset your password" : "Welcome to BNAK"} intro={assisting ? "Use your own account to register the applicant and track their application." : "Your own account keeps your details and ID documents separate."} />
     <section className="mx-auto max-w-lg px-5 py-10">
@@ -193,35 +274,53 @@ function Account() {
           <Button variant={mode === "signin" ? "default" : "ghost"} aria-pressed={mode === "signin"} onClick={() => changeMode("signin")} className="h-11">Sign in</Button>
           <Button variant={creating ? "default" : "ghost"} aria-pressed={creating} onClick={() => changeMode("create")} className="h-11">Create account</Button>
         </div> : null}
-        {mode === "signin" || mode === "create" ? <div className="mb-6 grid gap-4">
+        {mode === "signin" || (creating && !guided) ? <div className="mb-6 grid gap-4">
           <GoogleSignInButton destination={mode === "signin" && !hasRegistrationTarget ? "/auth" : googleRegistrationTarget({ tier, eac, eacCountry, partner, kazi, who: assisting ? "other" : who })} disabled={busy} signUp={creating} />
           <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or continue with email<span className="h-px flex-1 bg-border" /></div>
         </div> : null}
         <form onSubmit={(event) => void submit(event)} className="grid gap-4">
-          {creating ? <>
-            {shouldAskRegistrationTarget(who) ? <fieldset className="rounded-2xl border bg-card p-4 shadow-sm">
-              <legend className="px-1 text-sm font-semibold">Who are you registering?</legend>
-              <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2" role="group" aria-label="Who are you registering?">
-                <Button type="button" variant="default" aria-pressed="true" className="h-auto min-h-24 justify-start whitespace-normal rounded-xl px-3 py-3 text-left sm:px-4">
-                  <span className="flex items-center gap-2 sm:gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/15 sm:h-9 sm:w-9"><User className="h-4 w-4" /></span><span><span className="block text-[13px] font-semibold leading-5 sm:text-sm">Myself</span><span className="mt-0.5 block text-xs font-normal leading-4 text-primary-foreground/80">I am the applicant</span></span></span>
-                </Button>
-                <Button asChild variant="outline" className="h-auto min-h-24 justify-start whitespace-normal rounded-xl px-3 py-3 text-left sm:px-4">
-                  <Link to="/auth" search={{ assist: "1", ...(tier ? { tier } : {}), ...(eac ? { eac } : {}), ...(eacCountry ? { eacCountry } : {}) }} onClick={() => changeMode("signin")}><span className="flex items-center gap-2 sm:gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary sm:h-9 sm:w-9"><UserPlus className="h-4 w-4" /></span><span><span className="block text-[13px] font-semibold leading-5 sm:text-sm">Someone else</span><span className="mt-0.5 block text-xs font-normal leading-4 text-muted-foreground">Help another person</span></span></span></Link>
-                </Button>
-              </div>
-            </fieldset> : null}
-            <label className="font-semibold">Full name *<input className={inputClass} required autoComplete="name" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} /></label>
-            <label className="font-semibold">Phone number *<input className={inputClass} type="tel" required autoComplete="tel" value={values.phone} onChange={(event) => setValues({ ...values, phone: event.target.value })} /></label>
+          {guided && <div className="mb-2">
+            <p className="mb-4 text-right text-sm font-semibold text-primary">Kenyan Citizen</p>
+            <ol aria-label="Registration progress" className="grid grid-cols-4 gap-1 border-t text-center text-xs sm:text-sm">
+              {["Validate", "Contact", "Password", "Complete"].map((label, index) => (
+                <li key={label} aria-current={index === currentStep ? "step" : undefined} className={index === currentStep ? "font-bold text-primary" : "text-muted-foreground"}>
+                  <span aria-hidden="true" className={`mx-auto -mt-2 mb-2 block size-4 rounded-full border-2 ${index <= currentStep ? "border-primary bg-primary" : "border-border bg-card"}`} />
+                  {label}
+                </li>
+              ))}
+            </ol>
+          </div>}
+          {guided && creating && signupStep === 0 && <>
+            <label className="font-semibold">ID number *<input className={inputClass} required inputMode="numeric" maxLength={9} value={identity.idNumber} onChange={(event) => setIdentity({ ...identity, idNumber: event.target.value })} /></label>
+            <label className="font-semibold">First name as per your ID *<input className={inputClass} required autoComplete="given-name" maxLength={100} value={identity.firstName} onChange={(event) => setIdentity({ ...identity, firstName: event.target.value })} /></label>
+            <label className="font-semibold">Year of birth *<select className={inputClass} required autoComplete="bday-year" value={identity.birthYear} onChange={(event) => setIdentity({ ...identity, birthYear: event.target.value })}>
+              <option value="">Select year of birth</option>
+              {Array.from({ length: 103 }, (_, index) => oldestAdultYear - index).map((year) => <option key={year} value={year}>{year}</option>)}
+            </select></label>
+          </>}
+          {showContact ? <>
+            {!guided && <label className="font-semibold">Full name *<input className={inputClass} required autoComplete="name" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} /></label>}
+            <label className="font-semibold">Phone number *<input className={inputClass} type="tel" required autoComplete="tel" readOnly={guided && codeRequested} value={values.phone} onChange={(event) => setValues({ ...values, phone: event.target.value })} /></label>
           </> : null}
-          <label className="font-semibold">{assisting ? "Your email address" : "Email address"} *<input className={inputClass} type="email" required autoComplete="email" readOnly={mode === "verify"} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
-          {mode !== "verify" && mode !== "forgot" ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating ? 6 : 1} autoComplete={creating ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose any password you want, using at least 6 characters.</span> : null}</label> : null}
-          {creating ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
-          {mode === "verify" ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
+          {(!guided || showContact) && <label className="font-semibold">{assisting ? "Your email address" : "Email address"} *<input className={inputClass} type="email" required autoComplete="email" readOnly={mode === "verify" || (guided && codeRequested)} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>}
+          {showPassword ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating ? 6 : 1} autoComplete={creating ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose a password with at least 6 characters.</span> : null}</label> : null}
+          {creating && showPassword ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
+          {(mode === "verify" || (guided && showContact && codeRequested)) ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
+          {guided && signupStep === 3 && <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" required checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-0.5 size-4" />
+            <span>I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline">BNAK terms and conditions</a>.</span>
+          </label>}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
+          <Button type="submit" disabled={busy} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Validate", codeRequested ? "Verify email code" : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
+          {guided && signupStep === 1 && codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button>}
+          {guided && (signupStep === 1 || signupStep === 3) && <Button type="button" variant="outline" disabled={busy} onClick={() => {
+            setError(""); setNotice("");
+            if (signupStep === 1) { setCode(""); setCodeRequested(false); }
+            setSignupStep(signupStep - 1);
+          }}>Back</Button>}
         </form>
-        {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button><Button asChild variant="outline"><Link to="/auth" search={{ assist: "1", ...(tier ? { tier } : {}) }}><UserPlus /> Register another person</Link></Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
+        {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
         {creating ? <p className="mt-5 text-sm text-muted-foreground">Account creation does not activate membership. Complete KYC and a verified payment activate it.</p> : null}
       </>}
     </section>

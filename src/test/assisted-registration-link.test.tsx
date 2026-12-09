@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { Route as JoinRoute } from "@/routes/join";
@@ -44,15 +44,11 @@ async function openJoin(path: string) {
   return router;
 }
 
-it("opens the assisted form from the existing membership screen", async () => {
+it("keeps the existing membership screen focused on the signed-in member", async () => {
   useAccount.mockReturnValue({ user: { id: "helper", email: "helper@example.com" }, loading: false });
-  const router = await openJoin("/join");
-
-  const link = await screen.findByRole("link", { name: "Register someone else" });
-  await act(async () => { fireEvent.click(link); });
-
-  expect(await screen.findByRole("heading", { name: "Applicant registration" })).toBeInTheDocument();
-  expect(router.state.location.search).toEqual({ who: "other" });
+  await openJoin("/join");
+  expect(await screen.findByRole("heading", { name: "You already have a membership application" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Register someone else" })).not.toBeInTheDocument();
 });
 
 it("opens applicant registration directly for a guest", async () => {

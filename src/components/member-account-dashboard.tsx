@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ClipboardList, CreditCard, IdCard, Loader2, ShoppingBag, Store, UserPlus } from "lucide-react";
+import { ClipboardList, CreditCard, IdCard, Loader2, ShoppingBag, Store } from "lucide-react";
 
 import { MemberHeader } from "@/components/member-header";
 import { MemberMembershipPanel } from "@/components/member-membership";
@@ -84,7 +84,6 @@ export function MemberAccountDashboard() {
                 <span className="min-w-0"><strong className="block text-sm">BNAK KAZI</strong><span className="block text-xs text-muted-foreground">My opportunities</span></span>
               </Link>
             </div>
-            <Button asChild variant="outline" className="mt-3 w-full whitespace-normal"><Link to="/join" search={{ who: "other" }}><UserPlus /> Register someone else</Link></Button>
           </div>
         </aside>
       </div>

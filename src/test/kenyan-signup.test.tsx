@@ -1,0 +1,79 @@
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { expect, it, vi } from "vitest";
+import { Route as AuthRoute } from "@/routes/auth";
+
+const { signUp, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
+  signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+  verifyOtp: vi.fn().mockResolvedValue({ data: { session: {} }, error: null }),
+  updateUser: vi.fn().mockResolvedValue({ error: null }),
+  getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "access", refresh_token: "refresh" } }, error: null }),
+  setSession: vi.fn().mockResolvedValue({ error: null }),
+}));
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ auth: { signUp, verifyOtp, updateUser, getSession } }),
+}));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { auth: { setSession } },
+}));
+
+vi.mock("@/components/account-context", () => ({
+  useAccount: () => ({ user: null, loading: false }),
+}));
+
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tanstack/react-start")>(),
+  useServerFn: () => async () => undefined,
+}));
+
+it("collects Kenyan identity, contact, and password in order", async () => {
+  const rootRoute = createRootRoute();
+  const component = AuthRoute.options.component;
+  const authRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "auth",
+    ...(component ? { component } : {}),
+    validateSearch: AuthRoute.options.validateSearch,
+    staticData: { sitemap: false },
+  });
+  const joinRoute = createRoute({ getParentRoute: () => rootRoute, path: "join", staticData: { sitemap: true }, component: () => <h1>Continue to membership</h1> });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([authRoute, joinRoute]),
+    history: createMemoryHistory({ initialEntries: ["/auth?who=self&tier=micro"] }),
+  });
+  await router.load();
+  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+
+  expect(await screen.findByText("Validate", { selector: "[aria-current=step]" })).toBeInTheDocument();
+  expect(screen.queryByText("Who are you registering?")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
+  fireEvent.change(screen.getByLabelText(/first name as per your ID/i), { target: { value: "Amina" } });
+  fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+
+  expect(await screen.findByText("Contact", { selector: "[aria-current=step]" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "0712345678" } });
+  fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "amina@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify email code" }));
+
+  expect(await screen.findByText("Password", { selector: "[aria-current=step]" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/^password \*/i), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  expect(await screen.findByText("Complete", { selector: "[aria-current=step]" })).toBeInTheDocument();
+  expect(updateUser).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /agree to the BNAK terms/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+  expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
+  expect(signUp).toHaveBeenCalledWith(expect.objectContaining({ email: "amina@example.com" }));
+  expect(verifyOtp).toHaveBeenCalledWith({ email: "amina@example.com", token: "123456", type: "signup" });
+  expect(updateUser).toHaveBeenCalledWith({ password: "password123" });
+  expect(setSession).toHaveBeenCalledWith({ access_token: "access", refresh_token: "refresh" });
+  sessionStorage.clear();
+});

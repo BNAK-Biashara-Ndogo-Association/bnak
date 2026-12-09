@@ -319,7 +319,6 @@ export const GUIDES = [
 export const FAQS = [
   { q: "What is BNAK?", a: "Biashara Ndogo Association of Kenya (BNAK) unites, represents and supports small businesses, traders and farmers across Kenya." },
   { q: "How do I register?", a: "Tap Join BNAK, choose your package, sign in with Google or email, fill in your KYC in 3 short steps and pay with M-Pesa. It takes about 3 minutes and needs no document uploads." },
-  { q: "Can I register someone else?", a: "Yes. Choose Someone else on the Join page, enter the applicant’s details, and pay as a guest. You can also sign in to track the application in your account." },
   { q: "Which packages are available?", a: `Micro Business KSh 350, Farmers KSh 500, Coordinators KSh 500, SME KSh 700, Growth SME KSh 1,000 and Startup Plus KSh 10,000/year. Companies can join as ${PARTNERSHIP_FEES.map(({ name, price }) => `${name} (${price})`).join(" or ")}.` },
   { q: "Who is the Coordinators Package for?", a: "Grassroots association representatives and business activation agents. You share your area and role, pay KSh 500 and receive Coordinator status with your membership." },
   { q: "How do I pay?", a: "By M-Pesa. You get a prompt on your phone; you can use your registered number or enter another one. If payment fails, tap Retry Payment or Change Number — your details stay saved." },

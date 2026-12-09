@@ -1,15 +1,15 @@
 import { pageSeo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Briefcase, Camera, Check, FileUp, HelpCircle, ImageIcon, MessageCircle, ChevronLeft, ChevronRight, Loader2, Package, User, UserPlus } from "lucide-react";
+import { Briefcase, Camera, Check, FileUp, HelpCircle, ImageIcon, MessageCircle, ChevronLeft, ChevronRight, Loader2, Package, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/site-parts";
-import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components/saved-registration-choice";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/account-context";
+import { KENYAN_SIGNUP_IDENTITY_KEY } from "@/lib/account-rules";
 import { supabase } from "@/integrations/supabase/client";
 import {
   AGE_OPTIONS,
@@ -30,7 +30,6 @@ import { ALL_MEMBERSHIP_TIERS, JOIN_MEMBERSHIP_TIERS, BUSINESS_CATEGORIES, COUNT
 import { PARTNERSHIP_FEES } from "@/lib/site-data";
 import { EAC_COUNTRIES, EAC_PACKAGES } from "@/lib/eac-rules";
 import { parseRegistrationMode, type RegistrationMode } from "@/lib/registration-mode";
-import { googleRegistrationTarget } from "@/lib/google-auth-return";
 import { clearDraft, loadDraft, newestKenyaDraft, saveDraft, type EacDraft, type KenyaDraft } from "@/lib/registration-draft";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useStepHistory } from "@/hooks/use-step-history";
@@ -263,6 +262,20 @@ function Join({ who }: { who: RegistrationMode }) {
     if (fromLink && !assisted) sessionStorage.setItem("bnak-membership-category", start);
     const selected = !fromLink && JOIN_MEMBERSHIP_TIERS.some((t) => t.id === savedPackage) ? savedPackage ?? start : start;
     const initialValues: Values = { ...EMPTY, membershipType: selected };
+    if (!assisted && user?.email_confirmed_at && user.email) {
+      try {
+        const stored = sessionStorage.getItem(KENYAN_SIGNUP_IDENTITY_KEY);
+        const identity = stored ? JSON.parse(stored) as { email?: string; idNumber?: string; age?: number } : null;
+        if (identity?.email === user.email.toLowerCase() && typeof identity.idNumber === "string" && /^\d{6,9}$/.test(identity.idNumber)) {
+          initialValues.idType = "National ID";
+          initialValues.idNumber = identity.idNumber;
+          const age = identity.age;
+          if (typeof age === "number" && age >= 18 && age <= 120) {
+            initialValues.ageGroup = AGE_OPTIONS[age <= 24 ? 0 : age <= 35 ? 1 : age <= 45 ? 2 : age <= 60 ? 3 : 4];
+          }
+        }
+      } catch { /* The member can enter the details during KYC. */ }
+    }
     setDone(null); setErrors({}); setPaymentSession(null); setPaymentNotice("");
     setGuestPaid(false);
     guestToken.current = assisted && !user ? crypto.randomUUID() : "";
@@ -460,10 +473,6 @@ function Join({ who }: { who: RegistrationMode }) {
     setErrors((e) => ({ ...e, [k]: "" }));
   };
 
-  function chooseWho(next: RegistrationMode) {
-    if (who === next) return;
-    void navigate({ search: { ...(search.tier ? { tier: search.tier } : {}), who: next }, replace: true });
-  }
 
   function validateAbout() {
     const result = validateWith(assisted ? assistedAboutSchema : stepAboutSchema, { ...v, fullName });
@@ -574,6 +583,9 @@ function Join({ who }: { who: RegistrationMode }) {
           return;
         }
         setApplicationId(res.id);
+        if (!assisted) {
+          try { sessionStorage.removeItem(KENYAN_SIGNUP_IDENTITY_KEY); } catch { /* Storage is unavailable. */ }
+        }
         if (guest) saveGuestCheckout({ applicationId: res.id, token: guestToken.current, discountCode });
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
       } else {
@@ -629,7 +641,6 @@ function Join({ who }: { who: RegistrationMode }) {
     <p className="text-muted-foreground">{EXISTING_MEMBERSHIP_APPLICATION_MESSAGE} Upgrade options appear once your membership is active.</p>
     <Button asChild><Link to="/member">Manage my membership</Link></Button>
     <Button asChild variant="outline"><Link to="/member/eac">Register for separate EAC support</Link></Button>
-    <Button asChild variant="ghost"><Link to="/join" search={{ who: "other" }}>Register someone else</Link></Button>
   </section>;
   const displayedStep = assisted && step === 2 && !v.assistedPackagePending ? 3 : step;
   if (draftChoicePending && !choosing && savedKenya) return <SavedRegistrationChoice
@@ -642,20 +653,6 @@ function Join({ who }: { who: RegistrationMode }) {
       {savedKenya ? <Button size="lg" onClick={continueSaved} className="h-auto min-h-14 justify-between whitespace-normal rounded-xl px-4 py-3 text-left"><span><span className="block font-semibold">Continue your saved registration</span><span className="block text-xs font-normal opacity-80">Kenya · {getMembershipTier(savedKenya.tier)?.name ?? "Package"} · step {savedKenya.step + 1} of 3</span></span><ChevronRight /></Button> : null}
       {savedEac ? <Button asChild size="lg" variant={savedKenya ? "outline" : "default"} className="h-auto min-h-14 justify-between whitespace-normal rounded-xl px-4 py-3 text-left"><Link to="/member/eac" search={{ ...(savedEac.package ? { package: savedEac.package as never } : {}), ...(savedEac.country ? { country: savedEac.country } : {}) }}><span><span className="block font-semibold">Continue your saved EAC registration</span><span className="block text-xs font-normal opacity-80">{savedEac.country || "EAC"} · {EAC_PACKAGES.find((p) => p.id === savedEac.package)?.name ?? "Package"} · step {savedEac.step + 1} of 3</span></span><ChevronRight /></Link></Button> : null}
     </div> : null}
-    <div className="mx-auto mt-6 max-w-3xl px-5">
-      <fieldset className="rounded-2xl border bg-card p-4 shadow-sm">
-        <legend className="px-1 text-sm font-semibold">Who are you registering?</legend>
-        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2" role="group" aria-label="Who are you registering?">
-          <Button size="lg" variant={who === "self" ? "default" : "outline"} aria-pressed={who === "self"} onClick={() => chooseWho("self")} className="h-auto min-h-24 justify-start whitespace-normal rounded-xl px-3 py-3 text-left sm:px-4">
-            <span className="flex items-center gap-2 sm:gap-3"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 ${who === "self" ? "bg-primary-foreground/15" : "bg-secondary"}`}><User className="h-4 w-4" /></span><span><span className="block text-[13px] font-semibold leading-5 sm:text-sm">Myself</span><span className={`mt-0.5 block text-xs font-normal leading-4 ${who === "self" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>I am the applicant</span></span></span>
-          </Button>
-          <Button size="lg" variant={who === "other" ? "default" : "outline"} aria-pressed={who === "other"} onClick={() => chooseWho("other")} className="h-auto min-h-24 justify-start whitespace-normal rounded-xl px-3 py-3 text-left sm:px-4">
-            <span className="flex items-center gap-2 sm:gap-3"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 ${who === "other" ? "bg-primary-foreground/15" : "bg-secondary"}`}><UserPlus className="h-4 w-4" /></span><span><span className="block text-[13px] font-semibold leading-5 sm:text-sm">Someone else</span><span className={`mt-0.5 block text-xs font-normal leading-4 ${who === "other" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>Help another person</span></span></span>
-          </Button>
-        </div>
-        {who === "other" ? <p className="mt-3 border-t pt-3 text-xs leading-5 text-muted-foreground">Enter the applicant’s details and pay as a guest, or sign in to track the application in your account.</p> : null}
-      </fieldset>
-    </div>
     <div className="mx-auto mt-4 max-w-3xl px-5"><p className="mb-2 text-sm font-semibold">{assisted ? "Applicant’s country" : "Where are you from?"}</p><div className="grid grid-cols-2 gap-2" role="group" aria-label="Country of registration"><Button size="lg" variant={eac ? "outline" : "default"} aria-pressed={!eac} onClick={() => setEac(false)}>Kenya</Button><Button size="lg" variant={eac ? "default" : "outline"} aria-pressed={eac} onClick={() => setEac(true)}>Other EAC Country</Button></div></div>
     {eac ? <section className="mx-auto max-w-3xl px-5 py-8">
       <p className="mb-4 text-sm text-muted-foreground">EAC support packages for businesses from other EAC countries trading in Kenya. BNAK provides documentation/registration assistance only and does not guarantee government document issuance.</p>
@@ -721,7 +718,6 @@ function Join({ who }: { who: RegistrationMode }) {
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="h-5 w-5" /></span>
         <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</p><p className="font-display text-xl font-bold text-primary">{tier?.name} · {tier?.price}</p></div>
       </div>
-      <GoogleSignInButton destination={googleRegistrationTarget({ who: "self", tier: v.membershipType })} signUp />
       <Button asChild className="h-12"><Link to="/auth" search={{ who: "self", tier: v.membershipType }}>Create my account with email</Link></Button>
       <Button asChild variant="link"><Link to="/auth" search={{ tier: v.membershipType }}>Already have an account? Sign in</Link></Button>
       <Button asChild variant="outline"><Link to="/join" search={{ who: "self" }} replace>Change package</Link></Button>
