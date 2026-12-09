@@ -151,3 +151,24 @@ it("recovers a phone-only account without creating another account", async () =>
   expect(signInWithOtp).toHaveBeenCalledWith({ phone: "+254712345678", options: { shouldCreateUser: false } });
   expect(updateUser).toHaveBeenLastCalledWith({ password: "replacement123" });
 });
+
+it("keeps contact details editable when text message verification is unavailable", async () => {
+  await openSignup();
+  fireEvent.click(await screen.findByRole("button", { name: "Resident" }));
+  fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
+  fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
+  fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
+  fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  const phone = await screen.findByLabelText(/phone number/i);
+  fireEvent.change(phone, { target: { value: "0712345678" } });
+  signUp.mockResolvedValueOnce({ data: { session: null }, error: { code: "phone_provider_disabled" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Text message verification is unavailable.");
+  expect(phone).toHaveValue("0712345678");
+  expect(screen.queryByLabelText(/6-digit verification code/i)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/email address \(optional\)/i), { target: { value: "amina@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  expect(await screen.findByLabelText(/6-digit verification code/i)).toBeInTheDocument();
+});

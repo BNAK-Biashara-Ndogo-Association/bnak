@@ -179,6 +179,9 @@ function Account() {
         const { data, error } = await (verifiedPhone && !email
           ? client.auth.signUp({ ...credentials, phone: verifiedPhone })
           : client.auth.signUp({ ...credentials, email }));
+        if (!email && (error?.code === "phone_provider_disabled" || error?.code === "sms_send_failed")) {
+          throw new Error("Text message verification is unavailable. Enter an email address to continue or try again later.");
+        }
         if (error) throw error;
         if (data.session) throw new Error("Contact verification is unavailable. Contact BNAK support.");
         setValues((previous) => ({ ...previous, email, phone }));
