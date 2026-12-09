@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { Route as AuthRoute } from "@/routes/auth";
@@ -60,6 +60,7 @@ async function openSignup(codesEnabled = true) {
 }
 
 it("collects Kenyan identity, contact, and password in order", async () => {
+  checkDuplicate.mockClear();
   await openSignup();
   expect(await screen.findByRole("button", { name: "Foreigner" })).toBeInTheDocument();
   expect(screen.queryByLabelText(/^ID number/i)).not.toBeInTheDocument();
@@ -82,9 +83,6 @@ it("collects Kenyan identity, contact, and password in order", async () => {
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "0712345678" } });
   expect(screen.getByLabelText(/email address \(optional\)/i)).not.toBeRequired();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Verify text message code" }));
-
   expect(await screen.findByText("Password", { selector: "[aria-current=step]" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/^password \*/i), { target: { value: "password123" } });
   fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
@@ -92,14 +90,18 @@ it("collects Kenyan identity, contact, and password in order", async () => {
 
   expect(await screen.findByText("Complete", { selector: "[aria-current=step]" })).toBeInTheDocument();
   expect(updateUser).not.toHaveBeenCalled();
+  expect(checkDuplicate).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("checkbox", { name: /agree to the BNAK terms/i }));
   fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify text message code" }));
   expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
   expect(signUp).toHaveBeenCalledWith(expect.objectContaining({
     phone: "+254712345678",
     options: { data: expect.objectContaining({ full_name: "Amina Wanjiku" }) },
   }));
   expect(verifyOtp).toHaveBeenCalledWith({ phone: "+254712345678", token: "123456", type: "sms" });
+  expect(checkDuplicate).toHaveBeenCalledExactlyOnceWith({ data: { idNumber: "12345678", email: undefined } });
   expect(updateUser).toHaveBeenCalledWith({ password: "password123" });
   expect(setSession).toHaveBeenCalledWith({ access_token: "access", refresh_token: "refresh" });
   sessionStorage.clear();
@@ -122,13 +124,13 @@ it("collects foreign identity details before contact and continues to EAC member
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "+256712345678" } });
   fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "amina-ug@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Verify email code" }));
   fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
   fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: /agree to the BNAK terms/i }));
   fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify email code" }));
 
   expect(await screen.findByRole("heading", { name: "Continue to EAC membership" })).toBeInTheDocument();
   expect(router.state.location.search).toEqual({ country: "Uganda" });
@@ -166,14 +168,24 @@ it("keeps contact details editable when text message verification is unavailable
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   const phone = await screen.findByLabelText(/phone number/i);
   fireEvent.change(phone, { target: { value: "0712345678" } });
-  signUp.mockResolvedValueOnce({ data: { session: null }, error: { code: "phone_provider_disabled" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /agree to the BNAK terms/i }));
+  signUp.mockResolvedValueOnce({ data: { session: null }, error: { code: "phone_provider_disabled" } });
+  fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Text message verification is unavailable.");
-  expect(phone).toHaveValue("0712345678");
   expect(screen.queryByLabelText(/6-digit verification code/i)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByLabelText(/phone number/i)).toHaveValue("0712345678");
   fireEvent.change(screen.getByLabelText(/email address \(optional\)/i), { target: { value: "amina@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Complete registration" }));
   expect(await screen.findByLabelText(/6-digit verification code/i)).toBeInTheDocument();
 });
 
@@ -190,12 +202,6 @@ it("checks ID and email, requires terms, and signs in immediately when codes are
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
   const email = screen.getByLabelText(/email address/i);
   expect(email).toBeRequired();
-  fireEvent.change(email, { target: { value: "amina@example.com" } });
-  checkDuplicate.mockResolvedValueOnce({ field: "email" });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent("Please sign in or reset your password.");
-  expect(signUp).not.toHaveBeenCalled();
   fireEvent.change(email, { target: { value: "new@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(await screen.findByText("Password", { selector: "[aria-current=step]" })).toBeInTheDocument();
@@ -208,12 +214,18 @@ it("checks ID and email, requires terms, and signs in immediately when codes are
 
   const terms = await screen.findByRole("checkbox", { name: /agree to the BNAK terms/i });
   expect(terms).toBeRequired();
+  expect(checkDuplicate).not.toHaveBeenCalled();
   expect(signUp).not.toHaveBeenCalled();
   fireEvent.click(terms);
+  checkDuplicate.mockResolvedValueOnce({ field: "email" });
+  fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Please sign in or reset your password.");
+  expect(signUp).not.toHaveBeenCalled();
   signUp.mockResolvedValueOnce({ data: { session: { access_token: "access", refresh_token: "refresh" } }, error: null });
   fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
   expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
-  expect(checkDuplicate).toHaveBeenNthCalledWith(1, { data: { idNumber: "12345678" } });
+  expect(checkDuplicate).toHaveBeenCalledTimes(2);
+  expect(checkDuplicate).toHaveBeenNthCalledWith(1, { data: { idNumber: "12345678", email: "new@example.com" } });
   expect(checkDuplicate).toHaveBeenLastCalledWith({ data: { idNumber: "12345678", email: "new@example.com" } });
   expect(signUp).toHaveBeenCalledOnce();
   expect(setSession).toHaveBeenLastCalledWith({ access_token: "access", refresh_token: "refresh" });
