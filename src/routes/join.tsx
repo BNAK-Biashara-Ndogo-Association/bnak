@@ -91,17 +91,6 @@ const ASSISTED_STEPS = [
   { title: "Review & Pay", Icon: Check },
 ];
 
-function createMathQuestion() {
-  const first = 1 + Math.floor(Math.random() * 9);
-  const second = 1 + Math.floor(Math.random() * 9);
-  if (Math.random() < 0.5) {
-    return { prompt: `What is ${first} + ${second}?`, answer: first + second };
-  }
-  const larger = Math.max(first, second);
-  const smaller = Math.min(first, second);
-  return { prompt: `What is ${larger} − ${smaller}?`, answer: larger - smaller };
-}
-
 function Err({ msg }: { msg?: string | undefined }) {
   return msg ? <p className="mt-1.5 text-sm font-medium text-destructive">{msg}</p> : null;
 }
@@ -219,8 +208,6 @@ function Join({ who }: { who: RegistrationMode }) {
   const [v, setV] = useState<Values>({ ...EMPTY, membershipType: start });
   const fullName = [v.firstName.trim(), v.secondName.trim()].filter(Boolean).join(" ");
   const [step, setStep] = useState(0);
-  const [mathQuestion, setMathQuestion] = useState<ReturnType<typeof createMathQuestion> | null>(null);
-  const [mathAnswer, setMathAnswer] = useState("");
   useStepHistory(step, setStep, "bnakJoinStep");
   const [errors, setErrors] = useState<FieldErrors>({});
   const validationFocus = useRef<string | null>(null);
@@ -271,8 +258,6 @@ function Join({ who }: { who: RegistrationMode }) {
       draftRef.current = null;
       if (saveTimer.current) clearTimeout(saveTimer.current);
     }
-    setMathQuestion(null);
-    setMathAnswer("");
     const savedPackage = assisted ? null : sessionStorage.getItem("bnak-membership-category");
     const fromLink = search.tier === start;
     if (fromLink && !assisted) sessionStorage.setItem("bnak-membership-category", start);
@@ -324,7 +309,6 @@ function Join({ who }: { who: RegistrationMode }) {
         }
       }
       if (!current) return;
-      setMathQuestion(createMathQuestion());
       const draft = newestKenyaDraft(local, remote);
       const validDraft = draft && getMembershipTier(draft.tier) ? draft : null;
       if (user && validDraft) {
@@ -558,13 +542,6 @@ function Join({ who }: { who: RegistrationMode }) {
 
   async function submit() {
     if (busy || (assisted && v.assistedPackagePending)) return;
-    const answer = mathAnswer.trim();
-    if (!mathQuestion || !/^[0-9]+$/.test(answer) || Number(answer) !== mathQuestion.answer) {
-      setErrors((current) => ({ ...current, mathAnswer: answer ? "Please enter the correct answer." : "Enter an answer to continue." }));
-      document.getElementById("join-math-answer")?.focus();
-      toast.error(answer ? "Check the math answer before continuing." : "Answer the math question before continuing.");
-      return;
-    }
     const about = validateAbout();
     const local = validateMembership({ ...v, fullName }, assisted);
     if (!about.ok || !local.ok) {
@@ -989,27 +966,6 @@ function Join({ who }: { who: RegistrationMode }) {
                 </div>
               ))}
               {assisted ? <Button type="button" variant="outline" onClick={() => set("assistedPackagePending", true)}>Change package</Button> : null}
-              {mathQuestion ? (
-                <fieldset className="grid gap-2 border-t pt-4">
-                  <legend className="font-semibold">Math Verification</legend>
-                  <label htmlFor="join-math-answer" className="text-sm font-semibold">{mathQuestion.prompt}</label>
-                  <input
-                    id="join-math-answer"
-                    className="min-h-11 w-full rounded-lg border bg-background px-3 py-2"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    required
-                    value={mathAnswer}
-                    onChange={(event) => {
-                      setMathAnswer(event.target.value);
-                      setErrors((current) => ({ ...current, mathAnswer: "" }));
-                    }}
-                    aria-invalid={Boolean(errors["mathAnswer"])}
-                    aria-describedby={errors["mathAnswer"] ? "join-math-error" : undefined}
-                  />
-                  {errors["mathAnswer"] ? <p id="join-math-error" role="alert" className="text-sm text-destructive">{errors["mathAnswer"]}</p> : null}
-                </fieldset>
-              ) : null}
               <div className="rounded-xl border bg-card p-4 text-sm">
                 <strong>{assisted ? "Review applicant details" : "Review your details"}</strong>
                 <p className="mt-1 text-muted-foreground">{fullName} · Kenya{v.gender ? " · " + v.gender : ""}{v.ageGroup ? " · " + v.ageGroup : ""}<br />{v.businessName || v.businessType} · {v.county} County</p>
@@ -1052,9 +1008,9 @@ function Join({ who }: { who: RegistrationMode }) {
             ) : selectingAssistedPackage ? (
               <Button type="button" variant="accent" onClick={confirmAssistedPackage} className="h-auto flex-1 rounded-full px-4 py-4 font-bold">Continue to Review <ChevronRight /></Button>
             ) : (
-              <Button type="button" variant="accent" onClick={() => void submit()} disabled={busy || !mathQuestion || discount === null} className="h-auto min-w-0 flex-1 whitespace-normal rounded-full px-4 py-4 text-base font-bold">
+              <Button type="button" variant="accent" onClick={() => void submit()} disabled={busy || discount === null} className="h-auto min-w-0 flex-1 whitespace-normal rounded-full px-4 py-4 text-base font-bold">
                 {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
-                {busy ? "Saving application…" : mathQuestion ? "Save & choose M-Pesa number" : "Loading verification…"}
+                {busy ? "Saving application…" : "Save & choose M-Pesa number"}
               </Button>
             )}
           </div>
