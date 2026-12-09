@@ -4,9 +4,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { Route as AuthRoute } from "@/routes/auth";
 
-const { signUp, signInWithOtp, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
+const { signUp, signInWithOtp, signInWithOAuth, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
   signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
   signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
+  signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
   verifyOtp: vi.fn().mockResolvedValue({ data: { session: {} }, error: null }),
   updateUser: vi.fn().mockResolvedValue({ error: null }),
   getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "access", refresh_token: "refresh" } }, error: null }),
@@ -16,7 +17,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({ auth: { signUp, signInWithOtp, verifyOtp, updateUser, getSession } }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { setSession } },
+  supabase: { auth: { setSession, signInWithOAuth } },
 }));
 
 vi.mock("@/components/account-context", () => ({
@@ -176,8 +177,9 @@ it("keeps contact details editable when text message verification is unavailable
   expect(await screen.findByLabelText(/6-digit verification code/i)).toBeInTheDocument();
 });
 
-it("moves from contact to password without requesting a signup code while paused", async () => {
+it("offers Google signup on completion without requesting a signup code while paused", async () => {
   signUp.mockClear();
+  vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
   await openSignup(false);
   fireEvent.click(await screen.findByRole("button", { name: "Resident" }));
   fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
@@ -188,9 +190,9 @@ it("moves from contact to password without requesting a signup code while paused
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
-  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByRole("button", { name: "Complete registration" })).toBeDisabled();
+  fireEvent.click(await screen.findByRole("button", { name: "Sign up with Google" }));
+  expect(screen.queryByLabelText(/^password \*/i)).not.toBeInTheDocument();
+  expect(signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: "google" }));
+  expect(sessionStorage.getItem("bnak-google-return")).toBe("/join?tier=micro&who=self");
   expect(signUp).not.toHaveBeenCalled();
 });

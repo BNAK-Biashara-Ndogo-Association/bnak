@@ -22,6 +22,8 @@ describe("Google registration return", () => {
   });
   it("retains an EAC package and citizenship", () => {
     expect(safeGoogleReturn("/member/eac?package=basic&country=Uganda")).toBe("/member/eac?package=basic&country=Uganda");
+    expect(googleRegistrationTarget({ tier: "micro", eacCountry: "Uganda" })).toBe("/member/eac?country=Uganda");
+    expect(safeGoogleReturn("/member/eac?country=Uganda")).toBe("/member/eac?country=Uganda");
   });
   it("returns KAZI visitors to the marketplace", () => {
     expect(googleRegistrationTarget({ kazi: "1" })).toBe("/kazi");

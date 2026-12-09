@@ -8,9 +8,11 @@ export function googleRegistrationTarget(input: { tier?: string | undefined; eac
   if (input.kazi === "1") return "/kazi";
   if (input.partner === "county" || input.partner === "national") return `/partners?tier=${input.partner}#register`;
   const eacPackage = EAC_PACKAGES.find((item) => item.id === input.eac);
-  if (eacPackage) {
-    const params = new URLSearchParams({ package: eacPackage.id });
-    if (input.eacCountry && (EAC_COUNTRIES as readonly string[]).includes(input.eacCountry)) params.set("country", input.eacCountry);
+  const eacCountry = input.eacCountry && (EAC_COUNTRIES as readonly string[]).includes(input.eacCountry) ? input.eacCountry : undefined;
+  if (eacPackage || eacCountry) {
+    const params = new URLSearchParams();
+    if (eacPackage) params.set("package", eacPackage.id);
+    if (eacCountry) params.set("country", eacCountry);
     return `/member/eac?${params}`;
   }
   const tier = input.tier ? getMembershipTier(input.tier) : undefined;
