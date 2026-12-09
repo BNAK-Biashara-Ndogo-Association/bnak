@@ -272,70 +272,97 @@ export const submitAssistedMembership = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => input)
   .handler(async ({ data, context }): Promise<Result> => {
-    const parsed = assistedMembershipSchema.safeParse(data);
-    if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
-    const d = parsed.data;
-    const applicantEmail = d.email.toLowerCase() || null;
     const { data: account, error: accountError } = await context.supabase.auth.getUser();
     if (accountError || !account.user?.email) return { ok: false, errors: { form: "Sign in to your own account before registering someone else." } };
-    if (account.user.email.toLowerCase() === applicantEmail) return { ok: false, errors: { email: "Use the applicant’s own email, not yours. To register yourself choose “Myself”." } };
-
-    const id = d.submissionId ?? crypto.randomUUID();
-    const { data: existing } = await context.supabase.from("membership_applications")
-      .select("id,membership_type,bnak_member_number").eq("id", id).eq("registered_by", context.userId).maybeSingle();
-    if (existing) return { ok: true, id: existing.id, membershipType: existing.membership_type, ...(existing.bnak_member_number ? { memberNumber: existing.bnak_member_number } : {}) };
-
-    const docs = d.certificatePath ? [d.certificatePath] : [];
-    if (docs.some((path) => !ownsDocument(context.userId, path))) return { ok: false, errors: { form: "Upload the applicant’s documents again." } };
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    if (applicantEmail) {
-      const { data: available, error: availabilityError } = await supabaseAdmin.rpc("assisted_applicant_email_available", { p_email: applicantEmail });
-      if (availabilityError || !available) return { ok: false, errors: { email: availabilityError ? "The applicant’s email could not be checked. Please try again." : "This email already has a BNAK account. Ask the applicant to sign in to their existing account." } };
-    }
-    for (const path of docs) {
-      const { error: documentError } = await context.supabase.storage.from("kyc-docs").createSignedUrl(path, 60);
-      if (documentError) return { ok: false, errors: { form: "An ID document could not be found. Please upload it again." } };
-    }
-    // Applicant has no account yet. Helper owns the pending KYC and checkout.
-    const { error } = await supabaseAdmin.from("membership_applications").insert({
-      id,
-      user_id: null,
-      registered_by: context.userId,
-      full_name: d.fullName,
-      business_name: d.businessName,
-      registered_business_name: d.registeredBusinessName || null,
-      registration_number: d.registrationNumber || null,
-      turnover_range: d.turnoverRange,
-      farming_type: d.membershipType === "farmers" ? d.farmingType || null : null,
-      coordinator_area: d.membershipType === "coordinator" ? d.coordinatorArea || null : null,
-      coordinator_role: d.membershipType === "coordinator" ? d.coordinatorRole || null : null,
-      certificate_path: d.membershipType === "genz" || d.membershipType === "micro" || d.membershipType === "farmers" ? null : d.certificatePath || null,
-      phone: normalizePhone(d.phone),
-      email: applicantEmail,
-      county: d.county,
-      business_type: d.businessType,
-      membership_type: d.membershipType,
-      constituency: d.constituency,
-      ward: d.ward,
-      estate: d.estate || null,
-      id_type: d.idType,
-      country: d.country,
-      gender: d.gender,
-      age_group: d.ageGroup,
-      id_number: d.idNumber,
-      premises: d.premises,
-      interests: d.interests ?? [],
-    });
-    if (error) {
-      console.error("assisted membership insert failed", error.message);
-      if (error.code === "23505") {
-        let retry = context.supabase.from("membership_applications").select("id,membership_type").eq("registered_by", context.userId);
-        retry = applicantEmail ? retry.eq("email", applicantEmail).is("user_id", null) : retry.eq("id", id);
-        const { data: saved } = await retry.maybeSingle();
-        if (saved) return { ok: true, id: saved.id, membershipType: saved.membership_type };
-      }
-      return { ok: false, errors: { form: "We could not save this registration. Please try again." } };
-    }
-    return { ok: true, id, membershipType: d.membershipType };
+    return saveAssistedMembership(data, context.userId, account.user.email);
   });
+
+export const submitGuestMembership = createServerFn({ method: "POST" })
+  .inputValidator((input: { application: unknown; token: string }) => input)
+  .handler(async ({ data }): Promise<Result> => {
+    const { guestRegistrationToken, guestRegistrationOwner } = await import("./guest-registration.server");
+    const token = guestRegistrationToken.safeParse(data?.token);
+    if (!token.success) return { ok: false, errors: { form: "Your guest checkout session is unavailable." } };
+    return saveAssistedMembership(data.application, guestRegistrationOwner(token.data));
+  });
+
+export const getGuestMembershipCheckout = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ applicationId: z.string().uuid(), token: z.string().uuid() }).parse(input))
+  .handler(async ({ data }) => {
+    const { guestRegistrationToken, guestRegistrationOwner } = await import("./guest-registration.server");
+    const token = guestRegistrationToken.safeParse(data.token);
+    if (!token.success) return null;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: application, error } = await supabaseAdmin.from("membership_applications")
+      .select("id,full_name,phone,membership_type,bnak_member_number,payment_status")
+      .eq("id", data.applicationId).eq("registered_by", guestRegistrationOwner(token.data)).maybeSingle();
+    if (error) throw new Error("Guest checkout could not be loaded.");
+    return application;
+  });
+
+async function saveAssistedMembership(input: unknown, ownerId: string, helperEmail?: string): Promise<Result> {
+  const parsed = assistedMembershipSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
+  const d = parsed.data;
+  const applicantEmail = d.email.toLowerCase() || null;
+  if (helperEmail?.toLowerCase() === applicantEmail) return { ok: false, errors: { email: "Use the applicant’s own email, not yours. To register yourself choose “Myself”." } };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const id = d.submissionId ?? crypto.randomUUID();
+  const { data: existing } = await supabaseAdmin.from("membership_applications")
+    .select("id,membership_type,bnak_member_number").eq("id", id).eq("registered_by", ownerId).maybeSingle();
+  if (existing) return { ok: true, id: existing.id, membershipType: existing.membership_type, ...(existing.bnak_member_number ? { memberNumber: existing.bnak_member_number } : {}) };
+
+  const docs = d.certificatePath ? [d.certificatePath] : [];
+  if (docs.some((path) => !helperEmail || !ownsDocument(ownerId, path))) return { ok: false, errors: { form: "Upload the applicant’s documents again." } };
+
+  if (applicantEmail) {
+    const { data: available, error: availabilityError } = await supabaseAdmin.rpc("assisted_applicant_email_available", { p_email: applicantEmail });
+    if (availabilityError || !available) return { ok: false, errors: { email: availabilityError ? "The applicant’s email could not be checked. Please try again." : "This email already has a BNAK account. Ask the applicant to sign in to their existing account." } };
+  }
+  for (const path of docs) {
+    const { error: documentError } = await supabaseAdmin.storage.from("kyc-docs").createSignedUrl(path, 60);
+    if (documentError) return { ok: false, errors: { form: "An ID document could not be found. Please upload it again." } };
+  }
+  // Applicant has no account yet. Helper owns the pending KYC and checkout.
+  const { error } = await supabaseAdmin.from("membership_applications").insert({
+    id,
+    user_id: null,
+    registered_by: ownerId,
+    full_name: d.fullName,
+    business_name: d.businessName,
+    registered_business_name: d.registeredBusinessName || null,
+    registration_number: d.registrationNumber || null,
+    turnover_range: d.turnoverRange,
+    farming_type: d.membershipType === "farmers" ? d.farmingType || null : null,
+    coordinator_area: d.membershipType === "coordinator" ? d.coordinatorArea || null : null,
+    coordinator_role: d.membershipType === "coordinator" ? d.coordinatorRole || null : null,
+    certificate_path: d.membershipType === "genz" || d.membershipType === "micro" || d.membershipType === "farmers" ? null : d.certificatePath || null,
+    phone: normalizePhone(d.phone),
+    email: applicantEmail,
+    county: d.county,
+    business_type: d.businessType,
+    membership_type: d.membershipType,
+    constituency: d.constituency,
+    ward: d.ward,
+    estate: d.estate || null,
+    id_type: d.idType,
+    country: d.country,
+    gender: d.gender,
+    age_group: d.ageGroup,
+    id_number: d.idNumber,
+    premises: d.premises,
+    interests: d.interests ?? [],
+  });
+  if (error) {
+    console.error("assisted membership insert failed", error.message);
+    if (error.code === "23505") {
+      let retry = supabaseAdmin.from("membership_applications").select("id,membership_type").eq("registered_by", ownerId);
+      retry = applicantEmail ? retry.eq("email", applicantEmail).is("user_id", null) : retry.eq("id", id);
+      const { data: saved } = await retry.maybeSingle();
+      if (saved) return { ok: true, id: saved.id, membershipType: saved.membership_type };
+    }
+    return { ok: false, errors: { form: "We could not save this registration. Please try again." } };
+  }
+  return { ok: true, id, membershipType: d.membershipType };
+}

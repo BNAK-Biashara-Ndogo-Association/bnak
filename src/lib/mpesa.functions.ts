@@ -16,13 +16,15 @@ import { submissionsClient } from "@/lib/site-forms.functions";
 import { createMpesaConfig, MPESA_CALLBACK_ORIGIN, MPESA_PAYMENT_STATUSES, paymentStatusRequestSchema } from "@/lib/mpesa-rules";
 import { hashPaymentToken, initiateDarajaPayment, paymentTokensEqual, reconcileClosedMpesaPrompt } from "@/lib/mpesa.server";
 
+const membershipPaymentRequest = z.object({
+  applicationId: z.string().uuid(),
+  phone: z.string().trim().max(20).refine(isKenyanPhone, "Enter a valid Kenyan M-Pesa phone number").optional(),
+  discountCode: z.string().trim().max(64).optional(),
+});
+
 export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({
-    applicationId: z.string().uuid(),
-    phone: z.string().trim().max(20).refine(isKenyanPhone, "Enter a valid Kenyan M-Pesa phone number").optional(),
-    discountCode: z.string().trim().max(64).optional(),
-  }).strict().parse(input))
+  .inputValidator((input: unknown) => membershipPaymentRequest.strict().parse(input))
   .handler(async ({ data, context }) => {
     const { data: application, error } = await context.supabase.from("membership_applications")
       .select("id,user_id,phone,membership_type,payment_status,membership_expires_at")
@@ -43,30 +45,54 @@ export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
         return { ok: false as const, code: "already_paid" as const, message: "Your account already has a primary membership application. Manage payment, renewal or eligible upgrades from that application instead of paying for another package." };
       }
     }
-    if (!membershipCanPay(application)) return { ok: false as const, code: "already_paid" as const, message: "Your membership is active. Renewal opens 30 days before it expires." };
-    const tier = getMembershipTier(application.membership_type);
-    if (!tier) return { ok: false as const, code: "invalid" as const, message: "The selected membership package is unavailable." };
-    const renewal = application.payment_status === "recorded";
-    const discount = membershipDiscount(data.discountCode ?? "", tier.id, renewal);
-    if (discount === null) return { ok: false as const, code: "invalid" as const, message: "This discount code is only valid for a first Micro Business membership payment." };
-    const config = createMpesaConfig({
-      consumerKey: process.env["MPESA_CONSUMER_KEY"],
-      consumerSecret: process.env["MPESA_CONSUMER_SECRET"],
-      passkey: process.env["MPESA_PASSKEY"],
-      shortcode: process.env["MPESA_SHORTCODE"],
-      environment: process.env["MPESA_ENVIRONMENT"],
-    });
-    if (!config) return { ok: false as const, code: "not_configured" as const, message: "Your application is saved. M-Pesa setup is not complete, so no payment has been collected." };
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    return initiateDarajaPayment(supabaseAdmin, config, {
-      purpose: "membership",
-      targetId: application.id,
-      userId: application.user_id ?? context.userId,
-      amount: tier.amount - discount,
-      phone: data.phone || application.phone,
-      description: `BNAK ${tier.name} membership${renewal ? " renewal" : ""}`,
-    }, MPESA_CALLBACK_ORIGIN);
+    return requestMembershipPayment(application, data, application.user_id ?? context.userId);
   });
+
+export const startGuestMembershipPayment = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => membershipPaymentRequest.extend({ token: z.string().uuid() }).strict().parse(input))
+  .handler(async ({ data }) => {
+    const { guestRegistrationToken, guestRegistrationOwner } = await import("./guest-registration.server");
+    const token = guestRegistrationToken.safeParse(data.token);
+    if (!token.success) return { ok: false as const, code: "not_found" as const, message: "Your guest checkout session is unavailable." };
+    const ownerId = guestRegistrationOwner(token.data);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: application, error } = await supabaseAdmin.from("membership_applications")
+      .select("id,user_id,phone,membership_type,payment_status,membership_expires_at")
+      .eq("id", data.applicationId).eq("registered_by", ownerId).maybeSingle();
+    if (error || !application) return { ok: false as const, code: "not_found" as const, message: "Your guest checkout session is unavailable." };
+    if (application.user_id || application.payment_status === "recorded") return { ok: false as const, code: "already_paid" as const, message: "Payment has already been recorded for this registration." };
+    return requestMembershipPayment(application, data, ownerId);
+  });
+
+async function requestMembershipPayment(
+  application: Pick<Database["public"]["Tables"]["membership_applications"]["Row"], "id" | "phone" | "membership_type" | "payment_status" | "membership_expires_at">,
+  data: z.infer<typeof membershipPaymentRequest>,
+  payerId: string,
+) {
+  if (!membershipCanPay(application)) return { ok: false as const, code: "already_paid" as const, message: "Your membership is active. Renewal opens 30 days before it expires." };
+  const tier = getMembershipTier(application.membership_type);
+  if (!tier) return { ok: false as const, code: "invalid" as const, message: "The selected membership package is unavailable." };
+  const renewal = application.payment_status === "recorded";
+  const discount = membershipDiscount(data.discountCode ?? "", tier.id, renewal);
+  if (discount === null) return { ok: false as const, code: "invalid" as const, message: "This discount code is only valid for a first Micro Business membership payment." };
+  const config = createMpesaConfig({
+    consumerKey: process.env["MPESA_CONSUMER_KEY"],
+    consumerSecret: process.env["MPESA_CONSUMER_SECRET"],
+    passkey: process.env["MPESA_PASSKEY"],
+    shortcode: process.env["MPESA_SHORTCODE"],
+    environment: process.env["MPESA_ENVIRONMENT"],
+  });
+  if (!config) return { ok: false as const, code: "not_configured" as const, message: "Your application is saved. M-Pesa setup is not complete, so no payment has been collected." };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return initiateDarajaPayment(supabaseAdmin, config, {
+    purpose: "membership",
+    targetId: application.id,
+    userId: payerId,
+    amount: tier.amount - discount,
+    phone: data.phone || application.phone,
+    description: `BNAK ${tier.name} membership${renewal ? " renewal" : ""}`,
+  }, MPESA_CALLBACK_ORIGIN);
+}
 
 function loadMpesaConfig() {
   return createMpesaConfig({

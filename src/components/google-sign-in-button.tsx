@@ -113,7 +113,6 @@ export function GoogleSignInButton(props: GoogleSignInProps) {
 }
 
 function GoogleRedirectButton({ destination, disabled = false, signUp }: GoogleSignInProps) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function signIn() {
@@ -123,18 +122,6 @@ function GoogleRedirectButton({ destination, disabled = false, signUp }: GoogleS
     try {
       sessionStorage.setItem(GOOGLE_RETURN_KEY, target);
       const callback = `${window.location.origin}/auth/callback`;
-      const hostname = window.location.hostname;
-      if (hostname.endsWith(".lovable.app") || hostname.endsWith(".lovable.dev") || hostname.endsWith(".lovableproject.com")) {
-        const { lovable } = await import("@/integrations/lovable/index");
-        const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: callback });
-        if (result.error) throw result.error;
-        if ("redirected" in result && result.redirected) return;
-        const { data, error: accountError } = await supabase.auth.getUser();
-        if (accountError || !data.user) throw new Error("Google sign-in could not be confirmed.");
-        sessionStorage.removeItem(GOOGLE_RETURN_KEY);
-        await router.navigate({ href: target });
-        return;
-      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: callback },

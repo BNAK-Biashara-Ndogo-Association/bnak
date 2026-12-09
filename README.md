@@ -1,14 +1,4 @@
-# Welcome to your Lovable project
-
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+# BNAK website
 
 ## Development
 
@@ -55,7 +45,7 @@ Choose **Nitro**, Node.js **22.x**, repository root `./`, and package manager **
 
 ### Moving the production backend
 
-The target is Supabase project `insflbmyazuzakfeuheb`. Keep the original Lovable database archive private. Check its object list with PostgreSQL 18 `pg_restore --list` and compare it against a read-only [database inventory](docs/supabase-inventory.sql). Use the migrations to review differences and dependencies. The archive is the source for historical data and the final schema it captured.
+The target is Supabase project `insflbmyazuzakfeuheb`. Keep the original production database archive private. Check its object list with PostgreSQL 18 `pg_restore --list` and compare it against a read-only [database inventory](docs/supabase-inventory.sql). Use the migrations to review differences and dependencies. The archive is the source for historical data and the final schema it captured.
 
 1. **Back up and inspect the production target.** Verify that the backup is readable before making changes. Compare archive extensions and platform-managed `auth` and `storage` objects with the destination versions. Restore app-owned schema, data, policies, grants, triggers and functions without replacing Supabase-managed schemas or using a blanket clean restore. Account for the profiles trigger when ordering Auth and profile imports.
 2. **Preserve existing records.** Prepare a conflict report keyed by UUID, normalized Auth email and provider identity. Keep source UUIDs and links to profiles, drafts, memberships and payments. Resolve identity or row conflicts before import. Never use an unconditional upsert that overwrites target data. Reconcile changes after the backup before cutover.

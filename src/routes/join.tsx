@@ -35,9 +35,9 @@ import { clearDraft, loadDraft, newestKenyaDraft, saveDraft, type EacDraft, type
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useStepHistory } from "@/hooks/use-step-history";
 import { MpesaPhoneChoice } from "@/components/mpesa-phone-choice";
-import { submitAssistedMembership, submitMembership } from "@/lib/site-forms.functions";
+import { getGuestMembershipCheckout, submitAssistedMembership, submitGuestMembership, submitMembership } from "@/lib/site-forms.functions";
 import { clearAssistedKycDraft, clearKenyaKycDraft, getAssistedKycDraft, getKenyaKycDraft, saveAssistedKycDraft, saveKenyaKycDraft } from "@/lib/registration.functions";
-import { startMembershipMpesaPayment } from "@/lib/mpesa.functions";
+import { startGuestMembershipPayment, startMembershipMpesaPayment } from "@/lib/mpesa.functions";
 import { membershipDiscount } from "@/lib/membership-discount";
 import { MembershipDiscountField } from "@/components/membership-discount-field";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
@@ -180,16 +180,26 @@ function JoinRoute() {
   return <Join key={who} who={who} />;
 }
 
+const GUEST_CHECKOUT_KEY = "bnak-guest-membership-checkout";
+type GuestCheckout = { applicationId: string; token: string; discountCode?: string; payment?: MpesaPaymentSession };
+
+function saveGuestCheckout(checkout: GuestCheckout) {
+  try { sessionStorage.setItem(GUEST_CHECKOUT_KEY, JSON.stringify(checkout)); } catch { /* Checkout can continue in this tab. */ }
+}
+
 function Join({ who }: { who: RegistrationMode }) {
   const { user, loading } = useAccount();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/join" });
   const send = useServerFn(submitMembership);
   const startPayment = useServerFn(startMembershipMpesaPayment);
+  const startGuestPayment = useServerFn(startGuestMembershipPayment);
   const loadRemoteDraft = useServerFn(getKenyaKycDraft);
   const saveRemoteDraft = useServerFn(saveKenyaKycDraft);
   const clearRemoteDraft = useServerFn(clearKenyaKycDraft);
   const sendAssisted = useServerFn(submitAssistedMembership);
+  const sendGuest = useServerFn(submitGuestMembership);
+  const loadGuestCheckout = useServerFn(getGuestMembershipCheckout);
   const loadAssistedDraft = useServerFn(getAssistedKycDraft);
   const saveAssistedDraft = useServerFn(saveAssistedKycDraft);
   const clearAssistedDraft = useServerFn(clearAssistedKycDraft);
@@ -199,6 +209,9 @@ function Join({ who }: { who: RegistrationMode }) {
   const [eacCountry, setEacCountry] = useState<string>(EAC_COUNTRIES[0]);
   /** The signed-in helper tracks KYC for the person being registered. */
   const assisted = who === "other";
+  const guest = assisted && !user;
+  const guestToken = useRef("");
+  const [guestPaid, setGuestPaid] = useState(false);
   const membershipUserId = user?.id;
   const draftOwner = user ? (assisted ? `${user.id}:other` : user.id) : "";
   const [v, setV] = useState<Values>({ ...EMPTY, membershipType: start });
@@ -264,8 +277,33 @@ function Join({ who }: { who: RegistrationMode }) {
     const selected = !fromLink && JOIN_MEMBERSHIP_TIERS.some((t) => t.id === savedPackage) ? savedPackage ?? start : start;
     const initialValues: Values = { ...EMPTY, membershipType: selected };
     setDone(null); setErrors({}); setPaymentSession(null); setPaymentNotice("");
+    setGuestPaid(false);
+    guestToken.current = assisted && !user ? crypto.randomUUID() : "";
 
     async function restore() {
+      if (assisted && !user) {
+        try {
+          const saved = sessionStorage.getItem(GUEST_CHECKOUT_KEY);
+          const checkout = saved ? JSON.parse(saved) as GuestCheckout : null;
+          const application = checkout && await loadGuestCheckout({ data: { applicationId: checkout.applicationId, token: checkout.token } });
+          if (!current) return;
+          if (application && checkout) {
+            guestToken.current = checkout.token;
+            const [firstName = "", ...names] = application.full_name.trim().split(/\s+/);
+            setV({ ...initialValues, firstName, secondName: names.join(" "), phone: application.phone, membershipType: application.membership_type });
+            setApplicationId(application.id);
+            setDiscountCode(checkout.discountCode ?? "");
+            setPaymentSession(checkout.payment ?? null);
+            setGuestPaid(application.payment_status === "recorded");
+            setDone(application.bnak_member_number ?? application.id.slice(0, 8).toUpperCase());
+            setChoosing(false);
+            return;
+          }
+          if (checkout) sessionStorage.removeItem(GUEST_CHECKOUT_KEY);
+        } catch {
+          if (!current) return;
+        }
+      }
       const local = user ? loadDraft("kenya", draftOwner) : null;
       let remote: KenyaDraft | null = null;
       if (user) {
@@ -386,6 +424,10 @@ function Join({ who }: { who: RegistrationMode }) {
   }
 
   async function finishPaidMembership() {
+    if (guest) {
+      setGuestPaid(true);
+      return;
+    }
     if (user) {
       clearDraft("kenya", draftOwner);
       draftRef.current = null;
@@ -491,8 +533,15 @@ function Join({ who }: { who: RegistrationMode }) {
   const [discountCode, setDiscountCode] = useState("");
   async function payWith(phone: string): Promise<MpesaPaymentSession | string> {
     if (!applicationId) return "Your application is not saved yet.";
-    const payment = await startPayment({ data: { applicationId, phone, ...(v.membershipType === "micro" ? { discountCode } : {}) } });
-    if (payment.ok) { setPaymentNotice(payment.message); return payment.session; }
+    const data = { applicationId, phone, ...(v.membershipType === "micro" ? { discountCode } : {}) };
+    const payment = guest
+      ? await startGuestPayment({ data: { ...data, token: guestToken.current } })
+      : await startPayment({ data });
+    if (payment.ok) {
+      if (guest) saveGuestCheckout({ applicationId, token: guestToken.current, discountCode, payment: payment.session });
+      setPaymentNotice(payment.message);
+      return payment.session;
+    }
     return payment.message;
   }
   async function startFirstPayment(phone: string) {
@@ -531,7 +580,10 @@ function Join({ who }: { who: RegistrationMode }) {
     if (!applicationId) setApplicationId(submissionId);
     try {
       const { assistedPackagePending: _assistedPackagePending, ...details } = v;
-      const res = await (assisted ? sendAssisted : send)({ data: { ...details, fullName, submissionId } as unknown as MembershipInput });
+      const application = { ...details, fullName, submissionId };
+      const res = guest
+        ? await sendGuest({ data: { application, token: guestToken.current } })
+        : await (assisted ? sendAssisted : send)({ data: application as unknown as MembershipInput });
       if (res.ok) {
         if (res.id === "ignored") {
           setErrors({ form: "Your application was not saved. Please try again." });
@@ -543,6 +595,7 @@ function Join({ who }: { who: RegistrationMode }) {
           return;
         }
         setApplicationId(res.id);
+        if (guest) saveGuestCheckout({ applicationId: res.id, token: guestToken.current, discountCode });
         setDone(res.memberNumber ?? res.id.slice(0, 8).toUpperCase());
       } else {
         showValidationErrors(res.errors);
@@ -552,7 +605,7 @@ function Join({ who }: { who: RegistrationMode }) {
         }
         toast.error("We could not save your registration");
       }
-    } catch { setErrors({ form: "We could not save your application. Please sign in and try again." }); }
+    } catch { setErrors({ form: "We could not save your application. Please try again." }); }
     finally { setBusy(false); }
   }
 
@@ -566,7 +619,6 @@ function Join({ who }: { who: RegistrationMode }) {
     const selectedTier = getMembershipTier(id);
     if (!selectedTier) return;
     if (!user) {
-      if (assisted) { void navigate({ to: "/auth", search: { assist: "1", tier: id } }); return; }
       setV({ ...EMPTY, membershipType: id });
       setChoosing(false);
       void navigate({ to: "/join", search: { who: "self", tier: id } });
@@ -587,7 +639,7 @@ function Join({ who }: { who: RegistrationMode }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (loading || (user && !applicationId) || (user && !assisted && existingMembership === "checking")) return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-primary" aria-label="Loading account" /></div>;
+  if (loading || ((user || guest) && !applicationId) || (user && !assisted && existingMembership === "checking")) return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-primary" aria-label="Loading registration" /></div>;
   if (user && !assisted && existingMembership === "error") return <section className="mx-auto grid max-w-xl gap-4 px-5 py-12 text-center">
     <h1 className="font-display text-2xl font-bold text-primary">We couldn’t check your membership</h1>
     <p role="alert" className="text-muted-foreground">To avoid creating a duplicate membership, open your account to review your application or try again later.</p>
@@ -622,7 +674,7 @@ function Join({ who }: { who: RegistrationMode }) {
             <span className="flex items-center gap-2 sm:gap-3"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 ${who === "other" ? "bg-primary-foreground/15" : "bg-secondary"}`}><UserPlus className="h-4 w-4" /></span><span><span className="block text-[13px] font-semibold leading-5 sm:text-sm">Someone else</span><span className={`mt-0.5 block text-xs font-normal leading-4 ${who === "other" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>Help another person</span></span></span>
           </Button>
         </div>
-        {who === "other" ? <p className="mt-3 border-t pt-3 text-xs leading-5 text-muted-foreground">Sign in to your own account, then complete the applicant’s KYC and payment.</p> : null}
+        {who === "other" ? <p className="mt-3 border-t pt-3 text-xs leading-5 text-muted-foreground">Enter the applicant’s details and pay as a guest, or sign in to track the application in your account.</p> : null}
       </fieldset>
     </div>
     <div className="mx-auto mt-4 max-w-3xl px-5"><p className="mb-2 text-sm font-semibold">{assisted ? "Applicant’s country" : "Where are you from?"}</p><div className="grid grid-cols-2 gap-2" role="group" aria-label="Country of registration"><Button size="lg" variant={eac ? "outline" : "default"} aria-pressed={!eac} onClick={() => setEac(false)}>Kenya</Button><Button size="lg" variant={eac ? "default" : "outline"} aria-pressed={eac} onClick={() => setEac(true)}>Other EAC Country</Button></div></div>
@@ -683,19 +735,7 @@ function Join({ who }: { who: RegistrationMode }) {
       </div>
     </section>}
   </>;
-  if (who === "other" && !user) return <>
-    <PageHeader eyebrow="Register someone else" title="Sign in to register someone else" intro="Use your own account to enter the applicant's details, choose a package, and pay." />
-    <section className="mx-auto grid max-w-lg gap-4 px-5 py-10">
-      <ol className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
-        <li>1. Sign in to your own account.</li>
-        <li>2. Enter their details, then choose their package.</li>
-        <li>3. Pay with M-Pesa — their membership activates and gets its own member number.</li>
-      </ol>
-      <Button asChild className="h-12"><Link to="/auth" search={{ assist: "1", ...(search.tier ? { tier: search.tier } : {}) }}><UserPlus className="h-4 w-4" /> Sign in and continue</Link></Button>
-      <Button variant="ghost" onClick={() => chooseWho("self")}>I am registering myself</Button>
-    </section>
-  </>;
-  if (!user) return <>
+  if (!user && !guest) return <>
     <PageHeader eyebrow="Join BNAK" title="Start with your own account" intro="Continue with Google or email to complete your membership registration." />
     <section className="mx-auto grid max-w-lg gap-4 px-5 py-10">
       <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-secondary p-4" aria-live="polite">
@@ -724,7 +764,7 @@ function Join({ who }: { who: RegistrationMode }) {
           <br />
           <span className="text-muted-foreground">{feeLabel}. Your membership activates once your M-Pesa payment is verified.</span>
         </p>
-        {paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <>
+        {guestPaid ? <p className="mt-4 font-semibold" role="status">M-Pesa payment confirmed. Keep the application reference above for your records.</p> : paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <>
           {discountField && <div className="mt-4">{discountField}</div>}
           <MpesaPhoneChoice registeredPhone={v.phone} busy={paying} disabled={discount === null} label={`Pay ${checkoutPrice} with M-Pesa`} onPay={(phone) => void startFirstPayment(phone)} />
         </>}
@@ -757,7 +797,7 @@ function Join({ who }: { who: RegistrationMode }) {
     <>
       <PageHeader eyebrow={assisted ? "Register someone else" : "Join BNAK"} title={assisted ? "Applicant registration" : "Register in 3 simple steps"} intro={assisted ? "Enter the applicant’s personal and business details. Fields marked * are required." : "Takes about 3 minutes. Have your ID ready. Fields marked * are required."} />
       <div className="mx-auto max-w-2xl px-5 py-10">
-        {assisted ? <div className="mb-5 flex items-start gap-3 border-b pb-4 text-sm"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" /><div><p className="font-semibold">Registering as</p><p className="break-all text-muted-foreground">{user.email}</p><p className="mt-1 text-xs text-muted-foreground">The details below belong to the applicant. Their account is created after verified payment.</p></div></div> : null}
+        {assisted ? <div className="mb-5 flex items-start gap-3 border-b pb-4 text-sm"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" /><div><p className="font-semibold">{guest ? "Registering as a guest" : "Registering as"}</p>{user?.email && <p className="break-all text-muted-foreground">{user.email}</p>}<p className="mt-1 text-xs text-muted-foreground">Enter the applicant’s details below. Their account is created after verified payment.</p></div></div> : null}
         {!assisted ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-secondary p-4" aria-live="polite">
           <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="h-5 w-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected package</p><p className="font-semibold text-primary">{tier?.name} · {tier?.price}</p></div></div>
           <Button variant="link" onClick={() => setChoosing(true)}>Change Package</Button>

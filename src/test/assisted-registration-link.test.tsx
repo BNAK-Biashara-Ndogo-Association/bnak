@@ -4,9 +4,8 @@ import { expect, it, vi } from "vitest";
 
 import { Route as JoinRoute } from "@/routes/join";
 
-vi.mock("@/components/account-context", () => ({
-  useAccount: () => ({ user: { id: "helper", email: "helper@example.com" }, loading: false }),
-}));
+const { useAccount } = vi.hoisted(() => ({ useAccount: vi.fn() }));
+vi.mock("@/components/account-context", () => ({ useAccount }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...await importOriginal<typeof import("@tanstack/react-start")>(),
@@ -25,25 +24,42 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-it("opens the assisted form from the existing membership screen", async () => {
+async function openJoin(path: string) {
   const rootRoute = createRootRoute();
+  const component = JoinRoute.options.component;
   const joinRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "join",
-    component: JoinRoute.options.component,
+    ...(component ? { component } : {}),
     validateSearch: JoinRoute.options.validateSearch,
+    staticData: { sitemap: true },
   });
-  const memberRoute = createRoute({ getParentRoute: () => rootRoute, path: "member" });
+  const memberRoute = createRoute({ getParentRoute: () => rootRoute, path: "member", staticData: { sitemap: false } });
   const router = createRouter({
     routeTree: rootRoute.addChildren([joinRoute, memberRoute]),
-    history: createMemoryHistory({ initialEntries: ["/join"] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   });
   await router.load();
   render(<RouterProvider router={router} />);
+  return router;
+}
+
+it("opens the assisted form from the existing membership screen", async () => {
+  useAccount.mockReturnValue({ user: { id: "helper", email: "helper@example.com" }, loading: false });
+  const router = await openJoin("/join");
 
   const link = await screen.findByRole("link", { name: "Register someone else" });
   await act(async () => { fireEvent.click(link); });
 
   expect(await screen.findByRole("heading", { name: "Applicant registration" })).toBeInTheDocument();
   expect(router.state.location.search).toEqual({ who: "other" });
+});
+
+it("opens applicant registration directly for a guest", async () => {
+  useAccount.mockReturnValue({ user: null, loading: false });
+  await openJoin("/join?who=other");
+
+  expect(await screen.findByRole("heading", { name: "Applicant registration" })).toBeInTheDocument();
+  expect(screen.getByText("Registering as a guest")).toBeInTheDocument();
+  expect(screen.getByLabelText("Applicant email (optional)")).not.toBeRequired();
 });

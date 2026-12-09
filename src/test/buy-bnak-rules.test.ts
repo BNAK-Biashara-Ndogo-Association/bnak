@@ -20,7 +20,7 @@ describe("BUY BNAK member rules", () => {
 
   it("creates an individual profile QR link without a directory route", () => {
     expect(buyBnakProfilePath("bnak-m000123")).toBe("/buy-bnak/BNAK-M000123");
-    expect(buyBnakProfileUrl("https://kenya-msme-growth-hub.lovable.app", "BNAK-M000123")).toBe("https://kenya-msme-growth-hub.lovable.app/buy-bnak/BNAK-M000123");
+    expect(buyBnakProfileUrl("https://staging.example.test", "BNAK-M000123")).toBe("https://staging.example.test/buy-bnak/BNAK-M000123");
   });
 
   it("uses the requested campaign wording and member details in social sharing", () => {

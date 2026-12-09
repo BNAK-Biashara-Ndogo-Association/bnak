@@ -1,13 +1,11 @@
 // The only place the app-shell service worker is registered. Never registers in dev or previews.
 const PREVIEW_LABEL = /^(?:id-preview|preview)(?:-[a-z0-9]+)?--.+$/;
-const PREVIEW_DOMAINS = [".lovable.app", ".gpt-eng.com", ".gptengineer.run"];
 
 export function isServiceWorkerBlocked(hostname: string, search: string, prod: boolean, inIframe: boolean) {
   const host = hostname.toLowerCase();
   const label = host.split(".")[0] ?? "";
   if (!prod || inIframe || new URLSearchParams(search).get("sw") === "off") return true;
-  if (PREVIEW_DOMAINS.some((d) => host.endsWith(d)) && (PREVIEW_LABEL.test(label) || /^project--.+-dev$/.test(label))) return true;
-  return ["lovableproject.com", "lovableproject-dev.com", "beta.lovable.dev"].some((d) => host === d || host.endsWith(`.${d}`));
+  return PREVIEW_LABEL.test(label) || /^project--.+-dev$/.test(label);
 }
 
 async function unregisterAppWorker() {
