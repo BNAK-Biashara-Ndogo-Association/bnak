@@ -82,7 +82,7 @@ export function SiteHeader() {
           >
             Join BNAK
           </Link>
-          <Button asChild variant="outline" className="hidden rounded-full sm:inline-flex"><Link to={user ? "/member" : "/auth"}>{user ? "Account" : "Sign in"}</Link></Button>
+          <Button asChild variant="outline" className="hidden rounded-full sm:inline-flex"><Link to={user ? "/member" : "/auth"} hash={user ? "" : "sign-in"}>{user ? "Account" : "Sign in"}</Link></Button>
           {user ? <Button variant="ghost" disabled={signingOut} onClick={() => void signOut()} className="hidden xl:inline-flex">Sign out</Button> : null}
           <Button
             type="button"
@@ -123,7 +123,7 @@ export function SiteHeader() {
           </ul>
           <ul className="grid gap-1">
             <li className="pt-3">
-              <Button asChild variant="outline" className="mb-2 min-h-11 w-full"><Link to={user ? "/member" : "/auth"} onClick={() => setOpen(false)} aria-label={user ? "Open my account" : "Sign in or create a BNAK account"}>{user ? "My account" : "Sign in / Create account"}</Link></Button>
+              <Button asChild variant="outline" className="mb-2 min-h-11 w-full"><Link to={user ? "/member" : "/auth"} hash={user ? "" : "sign-in"} onClick={() => setOpen(false)} aria-label={user ? "Open my account" : "Sign in or create a BNAK account"}>{user ? "My account" : "Sign in / Create account"}</Link></Button>
               {user ? <Button className="mb-2 w-full" variant="outline" disabled={signingOut} aria-label="Sign out of your BNAK account" onClick={() => void signOut()}>Sign out</Button> : null}
               <InstallAppButton className="w-full" />
               <ShareAppButton className="mt-2 w-full" />

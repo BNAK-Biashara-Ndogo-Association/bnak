@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { Route as AuthRoute } from "@/routes/auth";
@@ -58,6 +58,19 @@ async function openSignup(codesEnabled = true) {
   render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
 }
+
+it("opens and focuses the sign-in form when following its link from signup", async () => {
+  const router = await openSignup();
+  expect(await screen.findByRole("button", { name: "Resident" })).toBeInTheDocument();
+
+  await act(async () => {
+    await router.navigate({ to: "/auth", hash: "sign-in" });
+  });
+
+  const login = await screen.findByLabelText(/email address or mobile number/i);
+  expect(login.closest("#sign-in")).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "Resident" })).not.toBeInTheDocument();
+});
 
 it("collects Kenyan identity, contact, and password in order", async () => {
   checkDuplicate.mockClear();

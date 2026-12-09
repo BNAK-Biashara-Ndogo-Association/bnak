@@ -1,9 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleRegistrationTarget } from "@/lib/google-auth-return";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Loader2, Mail } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -66,13 +66,17 @@ function signupContact(email: string, phone: string) {
 function Account() {
   const { user, loading } = useAccount();
   const navigate = useNavigate();
+  const hash = useLocation({ select: (location) => location.hash });
+  const signInForm = useRef<HTMLElement>(null);
   const loadMembershipWelcome = useServerFn(getMembershipWelcome);
   const checkDuplicate = useServerFn(checkDuplicateAccount);
   const { tier, who, eac, eacCountry, assist, partner, kazi } = Route.useSearch();
   const queryClient = useQueryClient();
   const assisting = assist === "1" || who === "other";
   const membershipPackage = tier ? getMembershipTier(tier) : undefined;
-  const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(accountModeForRegistration(who));
+  const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(
+    hash === "sign-in" ? "signin" : accountModeForRegistration(who),
+  );
   const mode = assisting ? "signin" : accountMode;
   const guidedSignup = !assisting && !partner && !kazi;
   // true  = email/phone verification codes required before the account is created
@@ -94,7 +98,7 @@ function Account() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  function changeMode(next: typeof mode) {
+  const resetMode = useCallback((next: typeof accountMode) => {
     setMode(next); setError(""); setNotice(""); setCode("");
     setSignupStep(0);
     setRegistrationType(eac ? "foreigner" : null);
@@ -105,7 +109,24 @@ function Account() {
     setAcceptedTerms(false);
     signupClient.current = null;
     setValues((previous) => ({ ...previous, password: "", confirmPassword: "" }));
+  }, [eac, eacCountry]);
+
+  function changeMode(next: typeof accountMode) {
+    resetMode(next);
+    if (next !== "signin" && hash === "sign-in") {
+      void navigate({ to: "/auth", search: (previous) => previous, hash: "", replace: true, resetScroll: false });
+    }
   }
+
+  useEffect(() => {
+    if (hash === "sign-in") resetMode("signin");
+  }, [hash, resetMode]);
+
+  useEffect(() => {
+    if (hash !== "sign-in" || mode !== "signin" || loading || !signInForm.current) return;
+    signInForm.current.scrollIntoView?.({ block: "start" });
+    signInForm.current.focus({ preventScroll: true });
+  }, [hash, loading, mode]);
 
   async function goToRegistration() {
     if (kazi) { await navigate({ to: "/kazi" }); return; }
@@ -426,7 +447,7 @@ function Account() {
   const oldestAdultYear = new Date().getFullYear() - 18;
   return <>
     <PageHeader eyebrow={assisting ? "Register someone else" : "Your account"} title={assisting ? (user ? "Continue to applicant registration" : "Sign in to register someone else") : creating ? "Create your BNAK account" : mode === "verify" ? (phoneCode ? "Confirm your mobile number" : "Confirm your email") : mode === "forgot" ? "Reset your password" : "Welcome to BNAK"} intro={assisting ? "Use your own account to register the applicant and track their application." : "Your own account keeps your details and ID documents separate."} />
-    <section className="mx-auto max-w-lg px-5 py-10">
+    <section id="sign-in" ref={signInForm} tabIndex={-1} className="mx-auto max-w-lg scroll-mt-24 px-5 py-10">
       {user && assisting ? <div className="grid gap-4">
         <p className="font-semibold">Signed in as {user.email || user.phone}</p>
         <Button size="lg" onClick={() => void goToRegistration()}>Continue registration <ArrowRight /></Button>
