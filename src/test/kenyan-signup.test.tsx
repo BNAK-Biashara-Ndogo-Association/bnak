@@ -45,14 +45,19 @@ it("collects Kenyan identity, contact, and password in order", async () => {
   await router.load();
   render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
 
+  expect(await screen.findByRole("link", { name: "Foreigner" })).toHaveAttribute("href", "/join?audience=foreigner");
+  expect(screen.queryByLabelText(/^ID number/i)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Resident" }));
   expect(await screen.findByText("Validate", { selector: "[aria-current=step]" })).toBeInTheDocument();
   expect(screen.queryByText("Who are you registering?")).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
 
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
   fireEvent.change(screen.getByLabelText(/first name as per your ID/i), { target: { value: "Amina" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
-  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
   expect(await screen.findByText("Contact", { selector: "[aria-current=step]" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "0712345678" } });

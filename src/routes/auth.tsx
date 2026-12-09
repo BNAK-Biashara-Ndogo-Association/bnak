@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
@@ -67,6 +67,7 @@ function Account() {
   const mode = assisting ? "signin" : accountMode;
   const kenyanSignup = !assisting && !eac && !partner && !kazi;
   const [signupStep, setSignupStep] = useState(0);
+  const [residentSelected, setResidentSelected] = useState(false);
   const [identity, setIdentity] = useState({ idNumber: "", firstName: "", birthYear: "" });
   const signupClient = useRef<ReturnType<typeof createSignupClient> | null>(null);
   const [codeRequested, setCodeRequested] = useState(false);
@@ -80,6 +81,7 @@ function Account() {
   function changeMode(next: typeof mode) {
     setMode(next); setError(""); setNotice(""); setCode("");
     setSignupStep(0);
+    setResidentSelected(false);
     setIdentity({ idNumber: "", firstName: "", birthYear: "" });
     setCodeRequested(false);
     setAcceptedTerms(false);
@@ -254,6 +256,8 @@ function Account() {
 
   const creating = mode === "create";
   const guided = kenyanSignup && creating;
+  const choosingResidency = guided && !residentSelected;
+  const identityReady = guided && signupStep === 0 && validateKenyanSignupIdentity(identity).success;
   const currentStep = signupStep;
   const showContact = creating && (!guided || signupStep === 1);
   const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2));
@@ -278,7 +282,11 @@ function Account() {
           <GoogleSignInButton destination={mode === "signin" && !hasRegistrationTarget ? "/auth" : googleRegistrationTarget({ tier, eac, eacCountry, partner, kazi, who: assisting ? "other" : who })} disabled={busy} signUp={creating} />
           <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or continue with email<span className="h-px flex-1 bg-border" /></div>
         </div> : null}
-        <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+        {choosingResidency ? <fieldset className="grid gap-3 rounded-xl border bg-card p-4">
+          <legend className="px-1 font-semibold">Choose your registration type</legend>
+          <Button type="button" variant="outline" className="h-12 justify-start" onClick={() => setResidentSelected(true)}>Resident</Button>
+          <Button asChild variant="outline" className="h-12 justify-start"><Link to="/join" search={{ audience: "foreigner" }}>Foreigner</Link></Button>
+        </fieldset> : <form onSubmit={(event) => void submit(event)} className="grid gap-4">
           {guided && <div className="mb-2">
             <p className="mb-4 text-right text-sm font-semibold text-primary">Kenyan Citizen</p>
             <ol aria-label="Registration progress" className="grid grid-cols-4 gap-1 border-t text-center text-xs sm:text-sm">
@@ -312,14 +320,15 @@ function Account() {
           </label>}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Validate", codeRequested ? "Verify email code" : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
+          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Next", codeRequested ? "Verify email code" : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
+          {guided && signupStep === 0 && <Button type="button" variant="outline" onClick={() => setResidentSelected(false)}>Back</Button>}
           {guided && signupStep === 1 && codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button>}
           {guided && (signupStep === 1 || signupStep === 3) && <Button type="button" variant="outline" disabled={busy} onClick={() => {
             setError(""); setNotice("");
             if (signupStep === 1) { setCode(""); setCodeRequested(false); }
             setSignupStep(signupStep - 1);
           }}>Back</Button>}
-        </form>
+        </form>}
         {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
         {creating ? <p className="mt-5 text-sm text-muted-foreground">Account creation does not activate membership. Complete KYC and a verified payment activate it.</p> : null}
       </>}

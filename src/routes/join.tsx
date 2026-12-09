@@ -44,10 +44,10 @@ import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE } from "@/lib/membership-applic
 
 export const Route = createFileRoute("/join")({
   staticData: { sitemap: true },
-  validateSearch: (search: Record<string, unknown>): { tier?: string; who?: RegistrationMode } => {
+  validateSearch: (search: Record<string, unknown>): { tier?: string; who?: RegistrationMode; audience?: "foreigner" } => {
     const tier = typeof search["tier"] === "string" ? search["tier"] : undefined;
     const who = parseRegistrationMode(search["who"]);
-    return { ...(tier ? { tier } : {}), ...(who ? { who } : {}) };
+    return { ...(tier ? { tier } : {}), ...(who ? { who } : {}), ...(search["audience"] === "foreigner" ? { audience: "foreigner" as const } : {}) };
   },
   head: () => pageSeo({
     path: "/join",
@@ -195,7 +195,7 @@ function Join({ who }: { who: RegistrationMode }) {
   const clearAssistedDraft = useServerFn(clearAssistedKycDraft);
   const start = JOIN_MEMBERSHIP_TIERS.find((t) => t.id === search.tier)?.id ?? "micro";
   const [choosing, setChoosing] = useState(search.who !== "other" && (!search.tier || start !== search.tier));
-  const [eac, setEac] = useState(false);
+  const [eac, setEac] = useState(search.audience === "foreigner");
   const [eacCountry, setEacCountry] = useState<string>(EAC_COUNTRIES[0]);
   /** The signed-in helper tracks KYC for the person being registered. */
   const assisted = who === "other";

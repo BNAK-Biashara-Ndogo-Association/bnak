@@ -59,3 +59,11 @@ it("opens applicant registration directly for a guest", async () => {
   expect(screen.getByText("Registering as a guest")).toBeInTheDocument();
   expect(screen.getByLabelText("Applicant email (optional)")).not.toBeRequired();
 });
+
+it("opens the EAC registration options for a foreigner", async () => {
+  useAccount.mockReturnValue({ user: null, loading: false });
+  await openJoin("/join?audience=foreigner");
+
+  expect(await screen.findByRole("button", { name: "Other EAC Country" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("combobox", { name: "Click to select your country" })).toBeInTheDocument();
+});
