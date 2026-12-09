@@ -1785,6 +1785,10 @@ export type Database = {
         Args: { p_email: string }
         Returns: boolean
       }
+      find_signup_duplicate: {
+        Args: { p_id_number?: string; p_email?: string }
+        Returns: string | null
+      }
       finalize_mpesa_payment: {
         Args: {
           p_checkout_request_id: string

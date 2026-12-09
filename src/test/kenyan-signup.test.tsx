@@ -4,10 +4,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { Route as AuthRoute } from "@/routes/auth";
 
-const { signUp, signInWithOtp, signInWithOAuth, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
+const { signUp, signInWithOtp, checkDuplicate, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
   signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
   signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
-  signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
+  checkDuplicate: vi.fn().mockResolvedValue({ field: null }),
   verifyOtp: vi.fn().mockResolvedValue({ data: { session: {} }, error: null }),
   updateUser: vi.fn().mockResolvedValue({ error: null }),
   getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "access", refresh_token: "refresh" } }, error: null }),
@@ -17,7 +17,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({ auth: { signUp, signInWithOtp, verifyOtp, updateUser, getSession } }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { setSession, signInWithOAuth } },
+  supabase: { auth: { setSession } },
 }));
 
 vi.mock("@/components/account-context", () => ({
@@ -26,7 +26,7 @@ vi.mock("@/components/account-context", () => ({
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...await importOriginal<typeof import("@tanstack/react-start")>(),
-  useServerFn: () => async () => undefined,
+  useServerFn: () => checkDuplicate,
 }));
 
 afterEach(() => vi.unstubAllEnvs());
@@ -177,9 +177,9 @@ it("keeps contact details editable when text message verification is unavailable
   expect(await screen.findByLabelText(/6-digit verification code/i)).toBeInTheDocument();
 });
 
-it("offers Google signup on completion without requesting a signup code while paused", async () => {
+it("checks ID and email, requires terms, and signs in immediately when codes are off", async () => {
   signUp.mockClear();
-  vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
+  checkDuplicate.mockClear();
   await openSignup(false);
   fireEvent.click(await screen.findByRole("button", { name: "Resident" }));
   fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
@@ -188,11 +188,33 @@ it("offers Google signup on completion without requesting a signup code while pa
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
+  const email = screen.getByLabelText(/email address/i);
+  expect(email).toBeRequired();
+  fireEvent.change(email, { target: { value: "amina@example.com" } });
+  checkDuplicate.mockResolvedValueOnce({ field: "email" });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-  fireEvent.click(await screen.findByRole("button", { name: "Sign up with Google" }));
-  expect(screen.queryByLabelText(/^password \*/i)).not.toBeInTheDocument();
-  expect(signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: "google" }));
-  expect(sessionStorage.getItem("bnak-google-return")).toBe("/join?tier=micro&who=self");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Please sign in or reset your password.");
   expect(signUp).not.toHaveBeenCalled();
+  fireEvent.change(email, { target: { value: "new@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Password", { selector: "[aria-current=step]" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByLabelText(/email address/i)).toHaveValue("new@example.com");
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  const terms = await screen.findByRole("checkbox", { name: /agree to the BNAK terms/i });
+  expect(terms).toBeRequired();
+  expect(signUp).not.toHaveBeenCalled();
+  fireEvent.click(terms);
+  signUp.mockResolvedValueOnce({ data: { session: { access_token: "access", refresh_token: "refresh" } }, error: null });
+  fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+  expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
+  expect(checkDuplicate).toHaveBeenNthCalledWith(1, { data: { idNumber: "12345678" } });
+  expect(checkDuplicate).toHaveBeenLastCalledWith({ data: { idNumber: "12345678", email: "new@example.com" } });
+  expect(signUp).toHaveBeenCalledOnce();
+  expect(setSession).toHaveBeenLastCalledWith({ access_token: "access", refresh_token: "refresh" });
 });
