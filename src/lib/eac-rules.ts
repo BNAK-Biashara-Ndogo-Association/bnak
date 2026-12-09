@@ -54,7 +54,7 @@ const documentSchema = z.object({
 export const eacApplicationSchema = z.object({
   submissionId: z.string().uuid(),
   fullName: text("Full name"),
-  email: z.string().trim().email("Enter a valid email").max(255),
+  email: z.union([z.string().trim().email("Enter a valid email").max(255), z.literal("")]),
   phone: eacPhoneSchema,
   country: z.enum(EAC_COUNTRIES, { message: "Choose your EAC country" }),
   citizenConfirmed: z.literal(true, { message: "Confirm you are a citizen of the country you selected. You can only register from your own country." }),

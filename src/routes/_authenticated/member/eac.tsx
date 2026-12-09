@@ -7,7 +7,7 @@ import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components
 import { useStepHistory } from "@/hooks/use-step-history";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useAccount } from "@/components/account-context";
-import { FOREIGN_SIGNUP_IDENTITY_KEY, FOREIGN_SIGNUP_ID_TYPES } from "@/lib/account-rules";
+import { FOREIGN_SIGNUP_IDENTITY_KEY, FOREIGN_SIGNUP_ID_TYPES, verifiedAccountContact } from "@/lib/account-rules";
 import { supabase } from "@/integrations/supabase/client";
 import { COUNTIES } from "@/lib/site-data";
 import { AGE_OPTIONS, GENDER_OPTIONS, TURNOVER_RANGES } from "@/lib/form-rules";
@@ -54,6 +54,7 @@ function EacPage() {
   const pay = useServerFn(startEacMpesaPayment);
   const search = Route.useSearch();
   const { user } = useAccount();
+  const contact = verifiedAccountContact(user);
   const [form, setForm] = useState<Record<string, string>>(() => ({ branches: "1", idType: "Passport", country: search.country ?? "" }));
   const [docs, setDocs] = useState<Doc[]>([]);
   const [missing, setMissing] = useState(false);
@@ -107,11 +108,12 @@ function EacPage() {
       setForm((current) => ({ ...current, ...draft.form, country: draft.country }));
       setDocs(draft.docs as Doc[]); setMissing(draft.missing); setStep(draft.step);
       if (draft.package && EAC_PACKAGES.some((p) => p.id === draft.package)) setChosen(draft.package as EacPackageId);
-    } else if (user?.email_confirmed_at && user.email && search.country) {
+    } else if (contact && search.country) {
       try {
         const saved = sessionStorage.getItem(FOREIGN_SIGNUP_IDENTITY_KEY);
-        const identity = saved ? JSON.parse(saved) as { email?: string; country?: string; idType?: string; idNumber?: string; age?: number } : null;
-        if (identity?.email === user.email.toLowerCase() && identity.country === search.country &&
+        const identity = saved ? JSON.parse(saved) as { email?: string; phone?: string; country?: string; idType?: string; idNumber?: string; age?: number } : null;
+        const matches = contact.email ? identity?.email === contact.email : identity?.phone === contact.phone;
+        if (matches && identity?.country === search.country &&
           typeof identity.idNumber === "string" && identity.idNumber.length <= 40 &&
           FOREIGN_SIGNUP_ID_TYPES.some((type) => type === identity.idType)) {
           const age = identity.age;
@@ -140,7 +142,7 @@ function EacPage() {
 
   function nextStep() {
     const required = step === 0
-      ? ["country", "region", "town", "fullName", "phone", "email", "gender", "ageGroup"]
+      ? ["country", "region", "town", "fullName", "phone", ...(contact?.phone ? [] : ["email"]), "gender", "ageGroup"]
       : ["businessName", "businessType", "turnoverRange", "kenyaCounty", "kenyaConstituency", "kenyaWard", "kenyaLocation", "branches"];
     if (required.some((key) => !form[key]?.trim())) {
       setError("Please complete all required fields before continuing.");
@@ -245,7 +247,7 @@ function EacPage() {
         <label className="flex items-start gap-3 rounded-lg bg-secondary p-3 font-semibold sm:col-span-2"><input type="checkbox" className="mt-1 h-5 w-5" checked={form["citizenConfirmed"] === "yes"} onChange={(e) => updateField("citizenConfirmed", e.target.checked ? "yes" : "")} />I confirm I am a citizen of {form["country"] || "the selected country"}. You can only register from your own country.</label>
         <label className="font-semibold">Full name *<input className={inputClass} autoComplete="name" value={form["fullName"] ?? ""} onChange={set("fullName")} /></label>
         <label className="font-semibold">Phone *<input type="tel" autoComplete="tel" className={inputClass} value={form["phone"] ?? ""} onChange={set("phone")} /></label>
-        <label className="font-semibold">Account email *<input type="email" readOnly={!!user?.email} className={`${inputClass} ${user?.email ? "bg-secondary" : ""}`} value={form["email"] ?? ""} onChange={set("email")} /></label>
+        <label className="font-semibold">{contact?.phone ? "Email address (optional)" : "Account email *"}<input type="email" readOnly={!!user?.email} className={`${inputClass} ${user?.email ? "bg-secondary" : ""}`} value={form["email"] ?? ""} onChange={set("email")} /></label>
         <label className="font-semibold">Sex *<select className={inputClass} value={form["gender"] ?? ""} onChange={set("gender")}><option value="">Choose…</option>{GENDER_OPTIONS.map((g) => <option key={g}>{g}</option>)}</select></label>
         <label className="font-semibold">Age bracket *<select className={inputClass} value={form["ageGroup"] ?? ""} onChange={set("ageGroup")}><option value="">Choose…</option>{AGE_OPTIONS.map((a) => <option key={a}>{a}</option>)}</select></label>
         <label className="font-semibold">ID type *<select className={inputClass} value={form["idType"]} onChange={set("idType")}>{EAC_ID_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>

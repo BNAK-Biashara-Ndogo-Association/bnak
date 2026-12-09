@@ -96,7 +96,8 @@ const remainingMembershipSchema = stepBusinessSchema.merge(stepPackageSchema).an
 }));
 
 export const membershipSchema = stepAboutSchema.and(remainingMembershipSchema);
-export const assistedMembershipSchema = assistedAboutSchema.and(remainingMembershipSchema).and(z.object({
+export const phoneMembershipSchema = assistedAboutSchema.and(remainingMembershipSchema);
+export const assistedMembershipSchema = phoneMembershipSchema.and(z.object({
   referralInput: z.string().trim().max(40).transform(normalizeReferral)
     .refine((value) => !value || looksLikeReferral(value), "Enter a BNAK member number, for example BNAK-M000123.")
     .optional(),
@@ -165,8 +166,8 @@ export function formatIssues(error: z.ZodError): FieldErrors {
 }
 
 /** Validate without throwing, so the UI can show messages per field. */
-export function validateMembership(values: unknown, assisted = false) {
-  const parsed = (assisted ? assistedMembershipSchema : membershipSchema).safeParse(values);
+export function validateMembership(values: unknown, assisted = false, phoneAccount = false) {
+  const parsed = (assisted ? assistedMembershipSchema : phoneAccount ? phoneMembershipSchema : membershipSchema).safeParse(values);
   if (parsed.success) return { ok: true as const, data: parsed.data, errors: {} as FieldErrors };
   return { ok: false as const, data: undefined, errors: formatIssues(parsed.error) };
 }

@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/account-context";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/site-parts";
-import { accountContactSchema, accountPasswordSchema, accountSchema, FOREIGN_SIGNUP_IDENTITY_KEY, FOREIGN_SIGNUP_ID_TYPES, foreignSignupContactSchema, KENYAN_SIGNUP_IDENTITY_KEY, validateForeignSignupIdentity, validateKenyanSignupIdentity } from "@/lib/account-rules";
+import { accountPasswordSchema, accountPhone, accountSchema, FOREIGN_SIGNUP_IDENTITY_KEY, FOREIGN_SIGNUP_ID_TYPES, foreignSignupContactSchema, kenyanSignupContactSchema, KENYAN_SIGNUP_IDENTITY_KEY, validateForeignSignupIdentity, validateKenyanSignupIdentity } from "@/lib/account-rules";
 import {
   accountModeForRegistration,
   parseRegistrationMode,
@@ -46,7 +46,6 @@ export const Route = createFileRoute("/auth")({
 });
 
 const inputClass = "mt-1.5 w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
-const kenyanContactSchema = accountContactSchema.omit({ fullName: true });
 const emptySignupIdentity = { idNumber: "", firstName: "", middleName: "", lastName: "", birthYear: "", country: "", idType: "Passport" };
 
 function createSignupClient() {
@@ -65,14 +64,15 @@ function Account() {
   const membershipPackage = tier ? getMembershipTier(tier) : undefined;
   const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(accountModeForRegistration(who));
   const mode = assisting ? "signin" : accountMode;
-  const guidedSignup = !assisting && !eac && !partner && !kazi;
+  const guidedSignup = !assisting && !partner && !kazi;
   const [signupStep, setSignupStep] = useState(0);
-  const [registrationType, setRegistrationType] = useState<"resident" | "foreigner" | null>(null);
+  const [registrationType, setRegistrationType] = useState<"resident" | "foreigner" | null>(eac ? "foreigner" : null);
   const foreigner = registrationType === "foreigner";
   const hasRegistrationTarget = Boolean(tier || eac || partner || kazi || who || assisting || foreigner);
-  const [identity, setIdentity] = useState(emptySignupIdentity);
+  const [identity, setIdentity] = useState({ ...emptySignupIdentity, country: eacCountry ?? "" });
   const signupClient = useRef<ReturnType<typeof createSignupClient> | null>(null);
   const [codeRequested, setCodeRequested] = useState(false);
+  const [phoneRecoveryVerified, setPhoneRecoveryVerified] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [values, setValues] = useState({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
   const [code, setCode] = useState("");
@@ -83,9 +83,10 @@ function Account() {
   function changeMode(next: typeof mode) {
     setMode(next); setError(""); setNotice(""); setCode("");
     setSignupStep(0);
-    setRegistrationType(null);
-    setIdentity(emptySignupIdentity);
+    setRegistrationType(eac ? "foreigner" : null);
+    setIdentity({ ...emptySignupIdentity, country: eacCountry ?? "" });
     setCodeRequested(false);
+    setPhoneRecoveryVerified(false);
     setAcceptedTerms(false);
     signupClient.current = null;
     setValues((previous) => ({ ...previous, password: "", confirmPassword: "" }));
@@ -96,7 +97,8 @@ function Account() {
     if (partner) { await navigate({ to: "/partners", search: { tier: partner }, hash: "register" }); return; }
     const selectedEac = EAC_PACKAGES.find((item) => item.id === eac);
     if (selectedEac) {
-      const country = eacCountry && (EAC_COUNTRIES as readonly string[]).includes(eacCountry) ? eacCountry : undefined;
+      const selectedCountry = identity.country || eacCountry;
+      const country = selectedCountry && (EAC_COUNTRIES as readonly string[]).includes(selectedCountry) ? selectedCountry : undefined;
       await navigate({ to: "/member/eac", search: { package: selectedEac.id, ...(country ? { country } : {}) } });
       return;
     }
@@ -164,27 +166,32 @@ function Account() {
 
     const client = signupClient.current ?? (signupClient.current = createSignupClient());
     if (signupStep === 1) {
-      const contact = (foreigner ? foreignSignupContactSchema : kenyanContactSchema).safeParse(values);
+      const contact = (foreigner ? foreignSignupContactSchema : kenyanSignupContactSchema).safeParse({ ...values, email: values.email.trim() });
       if (!contact.success) throw new Error(contact.error.issues[0]?.message);
+      const { email, phone } = contact.data;
+      const verifiedPhone = accountPhone(phone);
+      if (!email && !verifiedPhone) throw new Error("Enter a mobile number with its country code to receive a text message.");
       if (!codeRequested) {
-        const { email, phone } = contact.data;
-        // Keep the account inaccessible until the applicant verifies the email and chooses a password.
-        const { data, error } = await client.auth.signUp({
-          email,
+        const credentials = {
           password: crypto.randomUUID(),
-          options: { data: { full_name: values.fullName, phone: normalizePhone(phone), verification_email: email } },
-        });
+          options: { data: { full_name: values.fullName, phone: normalizePhone(phone), ...(email ? { verification_email: email } : {}) } },
+        };
+        const { data, error } = await (verifiedPhone && !email
+          ? client.auth.signUp({ ...credentials, phone: verifiedPhone })
+          : client.auth.signUp({ ...credentials, email }));
         if (error) throw error;
-        if (data.session) throw new Error("Email code verification is unavailable. Contact BNAK support.");
+        if (data.session) throw new Error("Contact verification is unavailable. Contact BNAK support.");
         setValues((previous) => ({ ...previous, email, phone }));
         setCodeRequested(true);
-        setNotice("Enter the 6-digit code sent to your email.");
+        setNotice(email ? "Enter the 6-digit code sent to your email." : "Enter the 6-digit code sent to your phone.");
         return;
       }
-      if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit code from your email.");
-      const { data, error } = await client.auth.verifyOtp({ email: contact.data.email, token: code, type: "signup" });
+      if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit verification code.");
+      const { data, error } = await (verifiedPhone && !email
+        ? client.auth.verifyOtp({ phone: verifiedPhone, token: code, type: "sms" })
+        : client.auth.verifyOtp({ email, token: code, type: "signup" }));
       if (error) throw error;
-      if (!data.session) throw new Error("Email verification could not be completed. Please try again.");
+      if (!data.session) throw new Error("Contact verification could not be completed. Please try again.");
       setSignupStep(2);
       return;
     }
@@ -207,7 +214,7 @@ function Account() {
     try {
       const age = new Date().getFullYear() - Number(identity.birthYear);
       sessionStorage.setItem(foreigner ? FOREIGN_SIGNUP_IDENTITY_KEY : KENYAN_SIGNUP_IDENTITY_KEY, JSON.stringify({
-        email: values.email.toLowerCase(), idNumber: identity.idNumber.trim(), age,
+        email: values.email.toLowerCase(), phone: accountPhone(values.phone), idNumber: identity.idNumber.trim(), age,
         ...(foreigner ? { country: identity.country, idType: identity.idType } : {}),
       }));
     } catch { /* The member can enter the details again during KYC. */ }
@@ -238,11 +245,37 @@ function Account() {
         if (verificationError) throw verificationError;
         await goToRegistration();
       } else if (mode === "forgot") {
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(values.email, { redirectTo: `${window.location.origin}/reset-password` });
-        if (resetError) throw resetError;
-        setNotice("Check your email for a password reset link.");
+        const phone = accountPhone(values.email);
+        if (phone) {
+          const client = signupClient.current ?? (signupClient.current = createSignupClient());
+          if (!codeRequested) {
+            const { error } = await client.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } });
+            if (error) throw error;
+            setCodeRequested(true);
+            setNotice("Enter the verification code sent to your phone.");
+          } else if (!phoneRecoveryVerified) {
+            if (!/^\d{6}$/.test(code.trim())) throw new Error("Enter the 6-digit verification code.");
+            const { data, error } = await client.auth.verifyOtp({ phone, token: code.trim(), type: "sms" });
+            if (error) throw error;
+            if (!data.session) throw new Error("Phone verification could not be completed.");
+            setPhoneRecoveryVerified(true);
+          } else {
+            const password = accountPasswordSchema.safeParse(values);
+            if (!password.success) throw new Error(password.error.issues[0]?.message);
+            const { error } = await client.auth.updateUser({ password: password.data.password });
+            if (error) throw error;
+            changeMode("signin");
+            setNotice("Your password has been saved. You can now sign in.");
+          }
+        } else {
+          const { error: resetError } = await supabase.auth.resetPasswordForEmail(values.email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+          if (resetError) throw resetError;
+          setNotice("Check your email for a password reset link.");
+        }
       } else {
-        const { error: signinError } = await supabase.auth.signInWithPassword({ email: values.email, password: values.password });
+        const phone = accountPhone(values.email);
+        const credentials = phone && !assisting ? { phone, password: values.password } : { email: values.email.trim(), password: values.password };
+        const { error: signinError } = await supabase.auth.signInWithPassword(credentials);
         if (signinError) throw signinError;
         await continueAfterSignIn();
       }
@@ -255,9 +288,11 @@ function Account() {
     try {
       const client = guidedSignup ? signupClient.current : supabase;
       if (!client) throw new Error("Request a new verification code to continue.");
-      const { error: resendError } = await client.auth.resend({ type: "signup", email: values.email, ...(guidedSignup ? {} : { options: { emailRedirectTo: emailReturnUrl() } }) });
+      const phone = guidedSignup && !values.email ? accountPhone(values.phone) : null;
+      const { error: resendError } = await (phone ? client.auth.resend({ type: "sms", phone })
+        : client.auth.resend({ type: "signup", email: values.email, ...(guidedSignup ? {} : { options: { emailRedirectTo: emailReturnUrl() } }) }));
       if (resendError) throw resendError;
-      setNotice("Another confirmation email has been requested. Check your inbox and spam folder.");
+      setNotice(phone ? "Another verification code has been sent to your phone." : "Another confirmation email has been requested. Check your inbox and spam folder.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Please try again"); }
     finally { setBusy(false); }
   }
@@ -272,7 +307,9 @@ function Account() {
   const identityReady = guided && signupStep === 0 && validateSignupIdentity(identity).success;
   const currentStep = signupStep;
   const showContact = creating && (!guided || signupStep === 1);
-  const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2));
+  const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2)) || phoneRecoveryVerified;
+  const contactLogin = !assisting && (mode === "signin" || mode === "forgot");
+  const phoneCode = (guided && !values.email) || (mode === "forgot" && !!accountPhone(values.email));
   const oldestAdultYear = new Date().getFullYear() - 18;
   return <>
     <PageHeader eyebrow={assisting ? "Register someone else" : "Your account"} title={assisting ? (user ? "Continue to applicant registration" : "Sign in to register someone else") : creating ? "Create your BNAK account" : mode === "verify" ? "Confirm your email" : mode === "forgot" ? "Reset your password" : "Welcome to BNAK"} intro={assisting ? "Use your own account to register the applicant and track their application." : "Your own account keeps your details and ID documents separate."} />
@@ -336,19 +373,19 @@ function Account() {
             {!guided && <label className="font-semibold">Full name *<input className={inputClass} required autoComplete="name" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} /></label>}
             <label className="font-semibold">Phone number *<input className={inputClass} type="tel" required autoComplete="tel" readOnly={guided && codeRequested} value={values.phone} onChange={(event) => setValues({ ...values, phone: event.target.value })} /></label>
           </> : null}
-          {(!guided || showContact) && <label className="font-semibold">{assisting ? "Your email address" : "Email address"} *<input className={inputClass} type="email" required autoComplete="email" readOnly={mode === "verify" || (guided && codeRequested)} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>}
-          {showPassword ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating ? 6 : 1} autoComplete={creating ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose a password with at least 6 characters.</span> : null}</label> : null}
-          {creating && showPassword ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
-          {(mode === "verify" || (guided && showContact && codeRequested)) ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
+          {(!guided || showContact) && <label className="font-semibold">{contactLogin ? "Email address or mobile number *" : guided ? "Email address (optional)" : "Email address *"}<input className={inputClass} type={contactLogin ? "text" : "email"} required={!guided} autoComplete={contactLogin ? "username" : "email"} readOnly={mode === "verify" || codeRequested} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} />{guided && <span className="block text-xs font-normal text-muted-foreground">Leave email blank to receive a code by text message.</span>}</label>}
+          {showPassword ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating || phoneRecoveryVerified ? 6 : 1} autoComplete={creating || phoneRecoveryVerified ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating || phoneRecoveryVerified ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose a password with at least 6 characters.</span> : null}</label> : null}
+          {((creating && showPassword) || phoneRecoveryVerified) ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
+          {(mode === "verify" || (showContact && guided && codeRequested) || (mode === "forgot" && codeRequested && !phoneRecoveryVerified)) ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
           {guided && signupStep === 3 && <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" required checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-0.5 size-4" />
             <span>I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline">BNAK terms and conditions</a>.</span>
           </label>}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Next", codeRequested ? "Verify email code" : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
-          {guided && signupStep === 0 && <Button type="button" variant="outline" onClick={() => { setRegistrationType(null); setIdentity(emptySignupIdentity); }}>Back</Button>}
-          {guided && signupStep === 1 && codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button>}
+          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Next", codeRequested ? (phoneCode ? "Verify text message code" : "Verify email code") : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}</Button>
+          {guided && signupStep === 0 && !eac && <Button type="button" variant="outline" onClick={() => { setRegistrationType(null); setIdentity(emptySignupIdentity); }}>Back</Button>}
+          {guided && signupStep === 1 && codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>{phoneCode ? "Resend text message" : "Resend email"}</Button>}
           {guided && (signupStep === 1 || signupStep === 3) && <Button type="button" variant="outline" disabled={busy} onClick={() => {
             setError(""); setNotice("");
             if (signupStep === 1) { setCode(""); setCodeRequested(false); }

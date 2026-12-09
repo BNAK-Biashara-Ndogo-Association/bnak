@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isKenyanPhone } from "@/lib/form-rules";
+import { isKenyanPhone, normalizePhone } from "@/lib/form-rules";
 import { EAC_COUNTRIES, EAC_ID_TYPES, eacPhoneSchema } from "@/lib/eac-rules";
 
 export const MIN_PASSWORD_LENGTH = 6;
@@ -17,7 +17,21 @@ export const accountPasswordSchema = z.object({
   path: ["confirmPassword"], message: "Passwords must match",
 });
 export const accountSchema = accountContactSchema.and(accountPasswordSchema);
-export const foreignSignupContactSchema = accountContactSchema.omit({ fullName: true }).extend({ phone: eacPhoneSchema });
+const optionalSignupEmail = z.union([accountContactSchema.shape.email, z.literal("")]);
+export const kenyanSignupContactSchema = accountContactSchema.omit({ fullName: true }).extend({ email: optionalSignupEmail });
+export const foreignSignupContactSchema = kenyanSignupContactSchema.extend({ phone: eacPhoneSchema });
+
+export function accountPhone(value: string): string | null {
+  const number = normalizePhone(value.trim());
+  if (isKenyanPhone(number)) return `+254${number.replace(/^\+?254|^0/, "")}`;
+  return /^\+[1-9]\d{7,14}$/.test(number) ? number : null;
+}
+
+export function verifiedAccountContact(user: { email?: string; email_confirmed_at?: string; phone?: string; phone_confirmed_at?: string } | null | undefined) {
+  if (user?.email_confirmed_at && user.email) return { email: user.email.toLowerCase(), phone: null };
+  const phone = user?.phone_confirmed_at && user.phone ? accountPhone(user.phone) : null;
+  return phone ? { email: null, phone } : null;
+}
 
 export const KENYAN_SIGNUP_IDENTITY_KEY = "bnak-kenyan-signup-identity";
 export const FOREIGN_SIGNUP_IDENTITY_KEY = "bnak-foreign-signup-identity";

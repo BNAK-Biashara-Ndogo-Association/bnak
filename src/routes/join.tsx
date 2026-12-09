@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/site-parts";
 import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components/saved-registration-choice";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/account-context";
-import { KENYAN_SIGNUP_IDENTITY_KEY } from "@/lib/account-rules";
+import { KENYAN_SIGNUP_IDENTITY_KEY, verifiedAccountContact } from "@/lib/account-rules";
 import { supabase } from "@/integrations/supabase/client";
 import {
   AGE_OPTIONS,
@@ -199,6 +199,8 @@ function Join({ who }: { who: RegistrationMode }) {
   const [eacCountry, setEacCountry] = useState<string>(EAC_COUNTRIES[0]);
   /** The signed-in helper tracks KYC for the person being registered. */
   const assisted = who === "other";
+  const verifiedContact = verifiedAccountContact(user);
+  const phoneAccount = !assisted && !!verifiedContact?.phone;
   const guest = assisted && !user;
   const guestToken = useRef("");
   const [guestPaid, setGuestPaid] = useState(false);
@@ -262,11 +264,13 @@ function Join({ who }: { who: RegistrationMode }) {
     if (fromLink && !assisted) sessionStorage.setItem("bnak-membership-category", start);
     const selected = !fromLink && JOIN_MEMBERSHIP_TIERS.some((t) => t.id === savedPackage) ? savedPackage ?? start : start;
     const initialValues: Values = { ...EMPTY, membershipType: selected };
-    if (!assisted && user?.email_confirmed_at && user.email) {
+    if (!assisted && user && verifiedContact) {
+      if (verifiedContact.phone) initialValues.phone = verifiedContact.phone;
       try {
         const stored = sessionStorage.getItem(KENYAN_SIGNUP_IDENTITY_KEY);
-        const identity = stored ? JSON.parse(stored) as { email?: string; idNumber?: string; age?: number } : null;
-        if (identity?.email === user.email.toLowerCase() && typeof identity.idNumber === "string" && /^\d{6,9}$/.test(identity.idNumber)) {
+        const identity = stored ? JSON.parse(stored) as { email?: string; phone?: string; idNumber?: string; age?: number } : null;
+        const matches = verifiedContact.email ? identity?.email === verifiedContact.email : identity?.phone === verifiedContact.phone;
+        if (matches && typeof identity?.idNumber === "string" && /^\d{6,9}$/.test(identity.idNumber)) {
           initialValues.idType = "National ID";
           initialValues.idNumber = identity.idNumber;
           const fullName = user.user_metadata["full_name"];
@@ -340,6 +344,7 @@ function Join({ who }: { who: RegistrationMode }) {
         setV({
           ...initialValues,
           ...(draftValues as Partial<Values>),
+          ...(phoneAccount && verifiedContact?.phone ? { phone: verifiedContact.phone, email: "" } : {}),
           firstName: typeof draftValues["firstName"] === "string" ? draftValues["firstName"] : firstName,
           secondName: typeof draftValues["secondName"] === "string" ? draftValues["secondName"] : remainingNames.join(" "),
           membershipType: validDraft.tier,
@@ -481,7 +486,7 @@ function Join({ who }: { who: RegistrationMode }) {
 
 
   function validateAbout() {
-    const result = validateWith(assisted ? assistedAboutSchema : stepAboutSchema, { ...v, fullName });
+    const result = validateWith(assisted || phoneAccount ? assistedAboutSchema : stepAboutSchema, { ...v, fullName });
     const nameErrors: FieldErrors = {};
     if (!v.firstName.trim()) nameErrors["firstName"] = "Enter the first name";
     if (!v.secondName.trim()) nameErrors["secondName"] = "Enter the second name";
@@ -502,7 +507,7 @@ function Join({ who }: { who: RegistrationMode }) {
     if (step === 0 && r.ok) {
       const matchesAccount = v.email.trim().toLowerCase() === user?.email?.toLowerCase();
       if (assisted && matchesAccount) emailError = "Enter the email address of the person you are registering.";
-      if (!assisted && !matchesAccount) emailError = "Enter the verified email address for your account.";
+      if (!assisted && !phoneAccount && !matchesAccount) emailError = "Enter the verified email address for your account.";
     }
     if (!r.ok || !registration.ok || emailError) {
       showValidationErrors({ ...r.errors, ...registration.errors, ...(emailError ? { email: emailError } : {}) });
@@ -558,7 +563,7 @@ function Join({ who }: { who: RegistrationMode }) {
   async function submit() {
     if (busy || (assisted && v.assistedPackagePending)) return;
     const about = validateAbout();
-    const local = validateMembership({ ...v, fullName }, assisted);
+    const local = validateMembership({ ...v, fullName }, assisted, phoneAccount);
     if (!about.ok || !local.ok) {
       showValidationErrors({ ...about.errors, ...local.errors });
       const invalidStep = !about.ok ? 0
@@ -819,15 +824,15 @@ function Join({ who }: { who: RegistrationMode }) {
               </div>
               <div>
                 <label htmlFor="phone" className="mb-1.5 block font-semibold">{assisted ? "Applicant’s phone number" : "Phone number"} <span className="text-accent">*</span></label>
-                <input id="phone" type="tel" inputMode="tel" className={field} value={v.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" autoComplete="off" />
+                <input id="phone" type="tel" inputMode="tel" className={field} readOnly={phoneAccount} value={v.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0712 345 678" autoComplete="off" />
                 <Err msg={errors["phone"]} />
               </div>
-              <div>
+              {!phoneAccount && <div>
                 <label htmlFor="email" className="mb-1.5 block font-semibold">{assisted ? "Applicant email (optional)" : "Account email"} {!assisted && <span className="text-accent">*</span>}</label>
                 <input id="email" type="email" required={!assisted} className={field} value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="off" />
                 <p className="mt-1.5 text-xs text-muted-foreground">{assisted ? "If provided, the applicant will receive a password setup link after payment." : "Enter the verified email address for your account."}</p>
                 <Err msg={errors["email"]} />
-              </div>
+              </div>}
               <div>
                 <label htmlFor="country" className="mb-1.5 block font-semibold">Country</label>
                 <input id="country" className={`${field} bg-secondary`} value="Kenya" readOnly aria-readonly="true" />

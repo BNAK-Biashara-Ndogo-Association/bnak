@@ -3,10 +3,10 @@ import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ownsDocument } from "@/lib/account-rules";
+import { accountPhone, ownsDocument, verifiedAccountContact } from "@/lib/account-rules";
 import { isReferrerInvalidError } from "@/lib/referral-rules";
 import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE, membershipSubmissionAction } from "@/lib/membership-application-rules";
-import { agentSchema, assistedMembershipSchema, contactSchema, formatIssues, membershipSchema, normalizePhone, type FieldErrors } from "./form-rules";
+import { agentSchema, assistedMembershipSchema, contactSchema, formatIssues, membershipSchema, normalizePhone, phoneMembershipSchema, type FieldErrors } from "./form-rules";
 import { professionalLoanSchema, LOAN_FILE_TYPES, LOAN_MAX_FILE_BYTES, validLoanFileHeader } from "./loan-rules";
 import { z } from "zod";
 
@@ -39,15 +39,16 @@ export const submitMembership = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => input)
   .handler(async ({ data, context }): Promise<Result> => {
-    const parsed = membershipSchema.safeParse(data);
-    if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
-    const d = parsed.data;
-
-    const id = d.submissionId ?? crypto.randomUUID();
     const client = context.supabase;
     const { data: account, error: accountError } = await client.auth.getUser();
-    if (accountError || account.user?.id !== context.userId || !account.user.email_confirmed_at || !account.user.email) return { ok: false, errors: { form: "Confirm your account email before registering." } };
-    if (d.email.toLowerCase() !== account.user.email.toLowerCase()) return { ok: false, errors: { email: "Use your verified account email." } };
+    const contact = verifiedAccountContact(account.user);
+    if (accountError || account.user?.id !== context.userId || !contact) return { ok: false, errors: { form: "Verify your email or mobile number before registering." } };
+    const parsed = (contact.phone ? phoneMembershipSchema : membershipSchema).safeParse(data);
+    if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
+    const d = parsed.data;
+    const id = d.submissionId ?? crypto.randomUUID();
+    if (contact.email && d.email.toLowerCase() !== contact.email) return { ok: false, errors: { email: "Use your verified account email." } };
+    if (contact.phone && accountPhone(d.phone) !== contact.phone) return { ok: false, errors: { phone: "Use your verified account mobile number." } };
     const readProfile = () => client.from("profiles").select("full_name, phone").eq("id", context.userId).maybeSingle();
     let { data: profile, error: profileError } = await readProfile();
     if (!profileError && !profile) {
@@ -117,7 +118,7 @@ export const submitMembership = createServerFn({ method: "POST" })
       coordinator_role: d.membershipType === "coordinator" ? d.coordinatorRole || null : null,
       certificate_path: d.membershipType === "genz" || d.membershipType === "micro" || d.membershipType === "farmers" ? null : d.certificatePath || null,
       phone,
-      email: account.user.email,
+      email: contact.email,
       county: d.county,
       business_type: d.businessType,
       membership_type: d.membershipType,

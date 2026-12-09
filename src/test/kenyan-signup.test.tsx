@@ -4,15 +4,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { Route as AuthRoute } from "@/routes/auth";
 
-const { signUp, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
+const { signUp, signInWithOtp, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
   signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+  signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
   verifyOtp: vi.fn().mockResolvedValue({ data: { session: {} }, error: null }),
   updateUser: vi.fn().mockResolvedValue({ error: null }),
   getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "access", refresh_token: "refresh" } }, error: null }),
   setSession: vi.fn().mockResolvedValue({ error: null }),
 }));
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({ auth: { signUp, verifyOtp, updateUser, getSession } }),
+  createClient: () => ({ auth: { signUp, signInWithOtp, verifyOtp, updateUser, getSession } }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { auth: { setSession } },
@@ -75,10 +76,10 @@ it("collects Kenyan identity, contact, and password in order", async () => {
 
   expect(await screen.findByText("Contact", { selector: "[aria-current=step]" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "0712345678" } });
-  fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "amina@example.com" } });
+  expect(screen.getByLabelText(/email address \(optional\)/i)).not.toBeRequired();
   fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
   fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Verify email code" }));
+  fireEvent.click(screen.getByRole("button", { name: "Verify text message code" }));
 
   expect(await screen.findByText("Password", { selector: "[aria-current=step]" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/^password \*/i), { target: { value: "password123" } });
@@ -91,10 +92,10 @@ it("collects Kenyan identity, contact, and password in order", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
   expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
   expect(signUp).toHaveBeenCalledWith(expect.objectContaining({
-    email: "amina@example.com",
+    phone: "+254712345678",
     options: { data: expect.objectContaining({ full_name: "Amina Wanjiku" }) },
   }));
-  expect(verifyOtp).toHaveBeenCalledWith({ email: "amina@example.com", token: "123456", type: "signup" });
+  expect(verifyOtp).toHaveBeenCalledWith({ phone: "+254712345678", token: "123456", type: "sms" });
   expect(updateUser).toHaveBeenCalledWith({ password: "password123" });
   expect(setSession).toHaveBeenCalledWith({ access_token: "access", refresh_token: "refresh" });
   sessionStorage.clear();
@@ -132,4 +133,21 @@ it("collects foreign identity details before contact and continues to EAC member
     options: { data: expect.objectContaining({ phone: "+256712345678", full_name: "Amina Njeri Wanjiku" }) },
   }));
   sessionStorage.clear();
+});
+
+it("recovers a phone-only account without creating another account", async () => {
+  await openSignup();
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+  fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+  fireEvent.change(screen.getByLabelText(/email address or mobile number/i), { target: { value: "0712345678" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "replacement123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "replacement123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+
+  expect(await screen.findByText("Your password has been saved. You can now sign in.")).toBeInTheDocument();
+  expect(signInWithOtp).toHaveBeenCalledWith({ phone: "+254712345678", options: { shouldCreateUser: false } });
+  expect(updateUser).toHaveBeenLastCalledWith({ password: "replacement123" });
 });

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { accountPhone, verifiedAccountContact } from "@/lib/account-rules";
 import { eacApplicationSchema, eacPackage, eacReference, recommendEacPackage } from "@/lib/eac-rules";
 import { isKenyanPhone } from "@/lib/form-rules";
 import { createMpesaConfig, MPESA_CALLBACK_ORIGIN } from "@/lib/mpesa-rules";
@@ -14,6 +15,13 @@ export const submitEacApplication = createServerFn({ method: "POST" })
     const parsed = eacApplicationSchema.safeParse(data);
     if (!parsed.success) return { ok: false as const, message: parsed.error.issues[0]?.message ?? "Check your details" };
     const input = parsed.data;
+    if (!input.email) {
+      const { data: account, error } = await context.supabase.auth.getUser();
+      const contact = verifiedAccountContact(account.user);
+      if (error || account.user?.id !== context.userId || !contact?.phone || accountPhone(input.phone) !== contact.phone) {
+        return { ok: false as const, message: "Enter an email address or use your verified account mobile number." };
+      }
+    }
     if (input.documents.some((doc) => !doc.path.startsWith(`${context.userId}/eac/`))) return { ok: false as const, message: "Upload documents from your own account." };
     const chosen = eacPackage(input.package);
     if (!chosen) return { ok: false as const, message: "Choose a package." };
