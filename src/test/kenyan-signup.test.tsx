@@ -1,7 +1,7 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Route as AuthRoute } from "@/routes/auth";
 
 const { signUp, signInWithOtp, verifyOtp, updateUser, getSession, setSession } = vi.hoisted(() => ({
@@ -28,7 +28,10 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: () => async () => undefined,
 }));
 
-async function openSignup() {
+afterEach(() => vi.unstubAllEnvs());
+
+async function openSignup(codesEnabled = true) {
+  vi.stubEnv("VITE_SIGNUP_VERIFICATION_CODES", String(codesEnabled));
   const rootRoute = createRootRoute();
   const component = AuthRoute.options.component;
   const authRoute = createRoute({
@@ -77,7 +80,7 @@ it("collects Kenyan identity, contact, and password in order", async () => {
   expect(await screen.findByText("Contact", { selector: "[aria-current=step]" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "0712345678" } });
   expect(screen.getByLabelText(/email address \(optional\)/i)).not.toBeRequired();
-  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Verify text message code" }));
 
@@ -117,7 +120,7 @@ it("collects foreign identity details before contact and continues to EAC member
 
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "+256712345678" } });
   fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "amina-ug@example.com" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Verify email code" }));
   fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
@@ -163,12 +166,31 @@ it("keeps contact details editable when text message verification is unavailable
   const phone = await screen.findByLabelText(/phone number/i);
   fireEvent.change(phone, { target: { value: "0712345678" } });
   signUp.mockResolvedValueOnce({ data: { session: null }, error: { code: "phone_provider_disabled" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Text message verification is unavailable.");
   expect(phone).toHaveValue("0712345678");
   expect(screen.queryByLabelText(/6-digit verification code/i)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/email address \(optional\)/i), { target: { value: "amina@example.com" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(await screen.findByLabelText(/6-digit verification code/i)).toBeInTheDocument();
+});
+
+it("moves from contact to password without requesting a signup code while paused", async () => {
+  signUp.mockClear();
+  await openSignup(false);
+  fireEvent.click(await screen.findByRole("button", { name: "Resident" }));
+  fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
+  fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
+  fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
+  fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("button", { name: "Complete registration" })).toBeDisabled();
+  expect(signUp).not.toHaveBeenCalled();
 });

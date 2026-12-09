@@ -65,6 +65,7 @@ function Account() {
   const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(accountModeForRegistration(who));
   const mode = assisting ? "signin" : accountMode;
   const guidedSignup = !assisting && !partner && !kazi;
+  const signupCodesEnabled = import.meta.env["VITE_SIGNUP_VERIFICATION_CODES"] === "true";
   const [signupStep, setSignupStep] = useState(0);
   const [registrationType, setRegistrationType] = useState<"resident" | "foreigner" | null>(eac ? "foreigner" : null);
   const foreigner = registrationType === "foreigner";
@@ -164,13 +165,18 @@ function Account() {
       return;
     }
 
-    const client = signupClient.current ?? (signupClient.current = createSignupClient());
     if (signupStep === 1) {
       const contact = (foreigner ? foreignSignupContactSchema : kenyanSignupContactSchema).safeParse({ ...values, email: values.email.trim() });
       if (!contact.success) throw new Error(contact.error.issues[0]?.message);
       const { email, phone } = contact.data;
+      if (!signupCodesEnabled) {
+        setValues((previous) => ({ ...previous, email, phone }));
+        setSignupStep(2);
+        return;
+      }
       const verifiedPhone = accountPhone(phone);
       if (!email && !verifiedPhone) throw new Error("Enter a mobile number with its country code to receive a text message.");
+      const client = signupClient.current ?? (signupClient.current = createSignupClient());
       if (!codeRequested) {
         const credentials = {
           password: crypto.randomUUID(),
@@ -206,6 +212,8 @@ function Account() {
       return;
     }
 
+    const client = signupClient.current;
+    if (!signupCodesEnabled || !client) throw new Error("Password-based account activation is paused.");
     if (!acceptedTerms) throw new Error("Accept the BNAK terms to complete registration.");
     const { error: passwordError } = await client.auth.updateUser({ password: values.password });
     if (passwordError) throw passwordError;
@@ -230,6 +238,7 @@ function Account() {
       if (mode === "create" && guidedSignup) {
         await submitGuidedSignup();
       } else if (mode === "create") {
+        if (!signupCodesEnabled) throw new Error("Password-based account activation is paused.");
         const parsed = accountSchema.safeParse(values);
         if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check your details");
         // A detached signup client never replaces a helper's current session.
@@ -287,6 +296,7 @@ function Account() {
   }
 
   async function resend() {
+    if (!signupCodesEnabled) return;
     setBusy(true); setError("");
     try {
       const client = guidedSignup ? signupClient.current : supabase;
@@ -313,6 +323,7 @@ function Account() {
   const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2)) || phoneRecoveryVerified;
   const contactLogin = !assisting && (mode === "signin" || mode === "forgot");
   const phoneCode = (guided && !values.email) || (mode === "forgot" && !!accountPhone(values.email));
+  const activationPaused = creating && !signupCodesEnabled && (!guided || signupStep === 3);
   const oldestAdultYear = new Date().getFullYear() - 18;
   return <>
     <PageHeader eyebrow={assisting ? "Register someone else" : "Your account"} title={assisting ? (user ? "Continue to applicant registration" : "Sign in to register someone else") : creating ? "Create your BNAK account" : mode === "verify" ? "Confirm your email" : mode === "forgot" ? "Reset your password" : "Welcome to BNAK"} intro={assisting ? "Use your own account to register the applicant and track their application." : "Your own account keeps your details and ID documents separate."} />
@@ -376,17 +387,18 @@ function Account() {
             {!guided && <label className="font-semibold">Full name *<input className={inputClass} required autoComplete="name" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} /></label>}
             <label className="font-semibold">Phone number *<input className={inputClass} type="tel" required autoComplete="tel" readOnly={guided && codeRequested} value={values.phone} onChange={(event) => setValues({ ...values, phone: event.target.value })} /></label>
           </> : null}
-          {(!guided || showContact) && <label className="font-semibold">{contactLogin ? "Email address or mobile number *" : guided ? "Email address (optional)" : "Email address *"}<input className={inputClass} type={contactLogin ? "text" : "email"} required={!guided} autoComplete={contactLogin ? "username" : "email"} readOnly={mode === "verify" || codeRequested} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} />{guided && <span className="block text-xs font-normal text-muted-foreground">Leave email blank to receive a code by text message.</span>}</label>}
+          {(!guided || showContact) && <label className="font-semibold">{contactLogin ? "Email address or mobile number *" : guided ? "Email address (optional)" : "Email address *"}<input className={inputClass} type={contactLogin ? "text" : "email"} required={!guided} autoComplete={contactLogin ? "username" : "email"} readOnly={mode === "verify" || codeRequested} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} />{guided && signupCodesEnabled && <span className="block text-xs font-normal text-muted-foreground">Leave email blank to receive a code by text message.</span>}</label>}
+          {!signupCodesEnabled && (guided ? showContact || signupStep === 3 : creating) && <p className="rounded-lg bg-secondary p-4 text-sm">Password-based account activation is paused. You can sign in with Google.</p>}
           {showPassword ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating || phoneRecoveryVerified ? 6 : 1} autoComplete={creating || phoneRecoveryVerified ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating || phoneRecoveryVerified ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose a password with at least 6 characters.</span> : null}</label> : null}
           {((creating && showPassword) || phoneRecoveryVerified) ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
           {(mode === "verify" || (showContact && guided && codeRequested) || (mode === "forgot" && codeRequested && !phoneRecoveryVerified)) ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
-          {guided && signupStep === 3 && <label className="flex items-start gap-3 text-sm">
+          {guided && signupStep === 3 && signupCodesEnabled && <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" required checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-0.5 size-4" />
             <span>I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline">BNAK terms and conditions</a>.</span>
           </label>}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Next", codeRequested ? (phoneCode ? "Verify text message code" : "Verify email code") : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}</Button>
+          <Button type="submit" disabled={busy || activationPaused || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Next", codeRequested ? (phoneCode ? "Verify text message code" : "Verify email code") : "Next", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}</Button>
           {guided && signupStep === 0 && !eac && <Button type="button" variant="outline" onClick={() => { setRegistrationType(null); setIdentity(emptySignupIdentity); }}>Back</Button>}
           {guided && signupStep === 1 && codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>{phoneCode ? "Resend text message" : "Resend email"}</Button>}
           {guided && (signupStep === 1 || signupStep === 3) && <Button type="button" variant="outline" disabled={busy} onClick={() => {
