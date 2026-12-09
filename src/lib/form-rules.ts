@@ -28,12 +28,14 @@ const phoneField = (label: string) =>
     .max(20, label)
     .refine(isKenyanPhone, label);
 
+const membershipEmail = z.string().trim().min(1, "Enter an email address").email("Enter a valid email address").max(255);
+
 /** Step 1: About you. Collect the identity number instead of identity photos. */
-export const stepAboutSchema = z
-  .object({
+function aboutSchema(assisted: boolean) {
+  return z.object({
     fullName: z.string().trim().max(100, "Use 100 characters or fewer for both names").refine((name) => /\S\s+\S/.test(name), "Enter your first and second names"),
     phone: phoneField("Use a Kenyan number, e.g. 0712 345 678"),
-    email: z.string().trim().min(1, "Enter an email address").email("Enter a valid email address").max(255),
+    email: assisted ? z.union([membershipEmail, z.string().trim().pipe(z.literal(""))]).default("") : membershipEmail,
     country: z.literal("Kenya", { message: "Kenya KYC is for Kenyan citizens. Other EAC citizens use “Other EAC Country”." }),
     gender: z.enum(GENDER_OPTIONS, { message: "Choose Male or Female" }),
     ageGroup: z.enum(AGE_OPTIONS, { message: "Choose your age bracket" }),
@@ -46,6 +48,10 @@ export const stepAboutSchema = z
     const pattern = v.idType === "National ID" ? /^\d{6,9}$/ : v.idType === "Passport" ? /^[A-Za-z0-9]+$/ : /^\d+$/;
     if (!pattern.test(v.idNumber)) ctx.addIssue({ code: "custom", path: ["idNumber"], message: v.idType === "National ID" ? "Enter your national ID number (6–9 digits)" : v.idType === "Passport" ? "Enter your passport number using letters and digits" : "Enter your Alien ID number using digits only" });
   });
+}
+
+export const stepAboutSchema = aboutSchema(false);
+export const assistedAboutSchema = aboutSchema(true);
 
 export const stepBusinessSchema = z.object({
   businessName: z.string({ required_error: "Enter your business name" }).trim().min(1, "Enter your business name").max(120),
@@ -83,13 +89,13 @@ export const businessRegistrationSchema = businessRegistrationFieldsSchema.super
   if (value.membershipType === "farmers" && !value.farmingType?.trim()) ctx.addIssue({ code: "custom", path: ["farmingType"], message: "Select or list your type of farming" });
 });
 
-export const membershipSchema = z.intersection(
-  stepAboutSchema,
-  stepBusinessSchema.merge(stepPackageSchema),
-).and(businessRegistrationSchema).and(z.object({
+const remainingMembershipSchema = stepBusinessSchema.merge(stepPackageSchema).and(businessRegistrationSchema).and(z.object({
   /** Stable across retries and devices, preventing duplicate KYC applications. */
   submissionId: z.string().uuid().optional(),
 }));
+
+export const membershipSchema = stepAboutSchema.and(remainingMembershipSchema);
+export const assistedMembershipSchema = assistedAboutSchema.and(remainingMembershipSchema);
 
 export const contactSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(100, "Name must be under 100 characters"),
@@ -154,8 +160,8 @@ export function formatIssues(error: z.ZodError): FieldErrors {
 }
 
 /** Validate without throwing, so the UI can show messages per field. */
-export function validateMembership(values: unknown) {
-  const parsed = membershipSchema.safeParse(values);
+export function validateMembership(values: unknown, assisted = false) {
+  const parsed = (assisted ? assistedMembershipSchema : membershipSchema).safeParse(values);
   if (parsed.success) return { ok: true as const, data: parsed.data, errors: {} as FieldErrors };
   return { ok: false as const, data: undefined, errors: formatIssues(parsed.error) };
 }

@@ -49,8 +49,11 @@ describe("Membership application rules", () => {
     expect(businessRegistrationSchema.safeParse(coordinator).success).toBe(false);
     expect(businessRegistrationSchema.safeParse({ ...coordinator, coordinatorArea: "Gikomba", coordinatorRole: "Market chairperson" }).success).toBe(true);
   });
-  it("requires and retains a valid registration email", () => {
+  it("requires email for self-registration and validates it when provided for assisted registration", () => {
     expect(validateMembership({ ...VALID, email: undefined }).ok).toBe(false);
+    expect(validateMembership({ ...VALID, email: undefined }, true).ok).toBe(true);
+    expect(validateMembership({ ...VALID, email: " " }, true).ok).toBe(true);
+    expect(validateMembership({ ...VALID, email: "not-an-email" }, true).errors["email"]).toBeTruthy();
     expect(validateMembership({ ...VALID, email: "not-an-email" }).ok).toBe(false);
     expect(validateMembership({ ...VALID, email: " applicant@example.org " }).data?.email).toBe("applicant@example.org");
   });

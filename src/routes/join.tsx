@@ -15,6 +15,7 @@ import {
   AGE_OPTIONS,
   GENDER_OPTIONS,
   ID_TYPES,
+  assistedAboutSchema,
   stepAboutSchema,
   stepBusinessSchema,
   businessKycSchema,
@@ -435,7 +436,7 @@ function Join({ who }: { who: RegistrationMode }) {
   }
 
   function validateAbout() {
-    const result = validateWith(stepAboutSchema, { ...v, fullName });
+    const result = validateWith(assisted ? assistedAboutSchema : stepAboutSchema, { ...v, fullName });
     const nameErrors: FieldErrors = {};
     if (!v.firstName.trim()) nameErrors["firstName"] = "Enter the first name";
     if (!v.secondName.trim()) nameErrors["secondName"] = "Enter the second name";
@@ -511,7 +512,7 @@ function Join({ who }: { who: RegistrationMode }) {
       return;
     }
     const about = validateAbout();
-    const local = validateMembership({ ...v, fullName });
+    const local = validateMembership({ ...v, fullName }, assisted);
     if (!about.ok || !local.ok) {
       showValidationErrors({ ...about.errors, ...local.errors });
       const invalidStep = !about.ok ? 0
@@ -709,7 +710,7 @@ function Join({ who }: { who: RegistrationMode }) {
           <Check className="h-8 w-8" />
         </div>
         <h1 className="mt-5 font-display text-3xl font-extrabold text-primary">{assisted ? `KYC saved for ${fullName}` : `Asante, ${v.firstName.trim()}! Your KYC is saved.`}</h1>
-        <p className="mt-3 text-muted-foreground">{assisted ? "After M-Pesa verifies the payment, BNAK will activate their membership and email the applicant a link to set their password." : "Complete M-Pesa payment to activate your membership and receive your permanent member number."}</p>
+        <p className="mt-3 text-muted-foreground">{assisted ? "After M-Pesa verifies the payment, BNAK will activate their membership." : "Complete M-Pesa payment to activate your membership and receive your permanent member number."}{assisted && v.email.trim() ? " The applicant will receive a link to set their password." : null}</p>
         <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application reference</p>
         <p className="mt-1 font-mono text-2xl font-bold text-accent">{done}</p>
         <p className="mt-6 rounded-xl bg-secondary p-4 text-sm">
@@ -792,9 +793,9 @@ function Join({ who }: { who: RegistrationMode }) {
                 <Err msg={errors["phone"]} />
               </div>
               <div>
-                <label htmlFor="email" className="mb-1.5 block font-semibold">{assisted ? "Applicant Email" : "Account email"} <span className="text-accent">*</span></label>
-                <input id="email" type="email" required className={field} value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="off" />
-                <p className="mt-1.5 text-xs text-muted-foreground">{assisted ? "Enter the email address of the person you are registering." : "Enter the verified email address for your account."}</p>
+                <label htmlFor="email" className="mb-1.5 block font-semibold">{assisted ? "Applicant email (optional)" : "Account email"} {!assisted && <span className="text-accent">*</span>}</label>
+                <input id="email" type="email" required={!assisted} className={field} value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="off" />
+                <p className="mt-1.5 text-xs text-muted-foreground">{assisted ? "If provided, the applicant will receive a password setup link after payment." : "Enter the verified email address for your account."}</p>
                 <Err msg={errors["email"]} />
               </div>
               <div>
@@ -961,7 +962,7 @@ function Join({ who }: { who: RegistrationMode }) {
               <div className="rounded-xl border bg-card p-4 text-sm">
                 <strong>{assisted ? "Review applicant details" : "Review your details"}</strong>
                 <p className="mt-1 text-muted-foreground">{fullName} · Kenya{v.gender ? " · " + v.gender : ""}{v.ageGroup ? " · " + v.ageGroup : ""}<br />{v.businessName || v.businessType} · {v.county} County</p>
-                {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email}<br />{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
+                {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email.trim() && <>{v.email}<br /></>}{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
               </div>
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">
                 <span className="font-semibold">{feeLabel}</span>

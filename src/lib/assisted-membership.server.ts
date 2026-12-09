@@ -22,7 +22,7 @@ export const completePaidAssistedMembership = createServerOnlyFn(async (applicat
     !!application.payment_reference;
   if (!needsProvisioning && !linkedApplicant) return;
   const applicantEmail = application.email;
-  if (!applicantEmail) throw new Error("Applicant email is missing.");
+  const applicantPhone = application.phone.replace(/^\+?254|^0/, "254");
   const { data: payment, error: paymentError } = await supabaseAdmin
     .from("mpesa_payments")
     .select("id")
@@ -34,15 +34,16 @@ export const completePaidAssistedMembership = createServerOnlyFn(async (applicat
     .maybeSingle();
   if (paymentError || !payment) throw new Error("A verified membership payment is required.");
 
-  // Never confirm the applicant’s email on the helper’s behalf.
+  // Only the applicant can verify their contact details.
   const applicantId = application.id;
   const { data: existing } = await supabaseAdmin.auth.admin.getUserById(applicantId);
   let applicant = existing.user;
   if (!applicant && needsProvisioning) {
     const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
       id: applicantId,
-      email: applicantEmail,
-      email_confirm: false,
+      ...(applicantEmail
+        ? { email: applicantEmail, email_confirm: false }
+        : { phone: applicantPhone, phone_confirm: false }),
       user_metadata: {
         full_name: application.full_name,
         phone: application.phone,
@@ -55,7 +56,10 @@ export const completePaidAssistedMembership = createServerOnlyFn(async (applicat
       applicant = retry.user;
     }
   }
-  if (!applicant || applicant.email?.toLowerCase() !== applicantEmail.toLowerCase()) {
+  const matchesApplicant = applicantEmail
+    ? applicant?.email?.toLowerCase() === applicantEmail.toLowerCase()
+    : applicant?.phone?.replace(/^\+/, "") === applicantPhone;
+  if (!applicant || !matchesApplicant) {
     throw new Error("Applicant identity mismatch.");
   }
   if (needsProvisioning) {
@@ -99,7 +103,7 @@ export const completePaidAssistedMembership = createServerOnlyFn(async (applicat
   }
 
   // Supabase records the recovery send on the account for callback/status retries.
-  if (applicant.email_confirmed_at || applicant.recovery_sent_at) return;
+  if (!applicantEmail || applicant.email_confirmed_at || applicant.recovery_sent_at) return;
   const { submissionsClient } = await import("@/lib/site-forms.functions");
   const { error: emailError } = await submissionsClient().auth.resetPasswordForEmail(applicantEmail, {
     redirectTo: new URL("/reset-password", MPESA_CALLBACK_ORIGIN).href,

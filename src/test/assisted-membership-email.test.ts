@@ -12,7 +12,7 @@ import { completePaidAssistedMembership } from "@/lib/assisted-membership.server
 
 const applicant = { id: "application-id", email: "applicant@example.com" };
 const paidApplication = {
-  ...applicant, user_id: null, registered_by: "helper-id", full_name: "Applicant",
+  ...applicant, user_id: null, registered_by: "helper-id", full_name: "Applicant", phone: "0712345678",
   payment_status: "recorded", status: "verified", payment_reference: "receipt",
 };
 
@@ -49,6 +49,17 @@ describe("password setup email for assisted membership", () => {
     mockRecords(paidApplication, null);
     await expect(completePaidAssistedMembership(applicant.id)).rejects.toThrow("verified membership payment");
     expect(createUser).not.toHaveBeenCalled();
+    expect(resetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
+  it("links a paid applicant with an unverified phone when no email was provided", async () => {
+    const update = mockRecords({ ...paidApplication, email: null, phone: "0712345678" }, { id: "payment-id" });
+    createUser.mockResolvedValue({ data: { user: { id: applicant.id, phone: "254712345678" } }, error: null });
+
+    await completePaidAssistedMembership(applicant.id);
+
+    expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ id: applicant.id, phone: "254712345678", phone_confirm: false }));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ user_id: applicant.id, payment_status: "recorded" }));
     expect(resetPasswordForEmail).not.toHaveBeenCalled();
   });
 

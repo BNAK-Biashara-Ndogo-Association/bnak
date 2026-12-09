@@ -5,7 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ownsDocument } from "@/lib/account-rules";
 import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE, membershipSubmissionAction } from "@/lib/membership-application-rules";
-import { agentSchema, contactSchema, formatIssues, membershipSchema, normalizePhone, type FieldErrors } from "./form-rules";
+import { agentSchema, assistedMembershipSchema, contactSchema, formatIssues, membershipSchema, normalizePhone, type FieldErrors } from "./form-rules";
 import { professionalLoanSchema, LOAN_FILE_TYPES, LOAN_MAX_FILE_BYTES, validLoanFileHeader } from "./loan-rules";
 import { z } from "zod";
 
@@ -272,11 +272,10 @@ export const submitAssistedMembership = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => input)
   .handler(async ({ data, context }): Promise<Result> => {
-    const parsed = membershipSchema.safeParse(data);
+    const parsed = assistedMembershipSchema.safeParse(data);
     if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
     const d = parsed.data;
-    const applicantEmail = d.email.trim().toLowerCase();
-    if (!applicantEmail) return { ok: false, errors: { email: "Enter the applicant’s email address" } };
+    const applicantEmail = d.email.toLowerCase() || null;
     const { data: account, error: accountError } = await context.supabase.auth.getUser();
     if (accountError || !account.user?.email) return { ok: false, errors: { form: "Sign in to your own account before registering someone else." } };
     if (account.user.email.toLowerCase() === applicantEmail) return { ok: false, errors: { email: "Use the applicant’s own email, not yours. To register yourself choose “Myself”." } };
@@ -290,8 +289,10 @@ export const submitAssistedMembership = createServerFn({ method: "POST" })
     if (docs.some((path) => !ownsDocument(context.userId, path))) return { ok: false, errors: { form: "Upload the applicant’s documents again." } };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: available, error: availabilityError } = await supabaseAdmin.rpc("assisted_applicant_email_available", { p_email: applicantEmail });
-    if (availabilityError || !available) return { ok: false, errors: { email: availabilityError ? "The applicant’s email could not be checked. Please try again." : "This email already has a BNAK account. Ask the applicant to sign in to their existing account." } };
+    if (applicantEmail) {
+      const { data: available, error: availabilityError } = await supabaseAdmin.rpc("assisted_applicant_email_available", { p_email: applicantEmail });
+      if (availabilityError || !available) return { ok: false, errors: { email: availabilityError ? "The applicant’s email could not be checked. Please try again." : "This email already has a BNAK account. Ask the applicant to sign in to their existing account." } };
+    }
     for (const path of docs) {
       const { error: documentError } = await context.supabase.storage.from("kyc-docs").createSignedUrl(path, 60);
       if (documentError) return { ok: false, errors: { form: "An ID document could not be found. Please upload it again." } };
@@ -329,7 +330,9 @@ export const submitAssistedMembership = createServerFn({ method: "POST" })
     if (error) {
       console.error("assisted membership insert failed", error.message);
       if (error.code === "23505") {
-        const { data: saved } = await context.supabase.from("membership_applications").select("id,membership_type").eq("registered_by", context.userId).eq("email", applicantEmail).is("user_id", null).maybeSingle();
+        let retry = context.supabase.from("membership_applications").select("id,membership_type").eq("registered_by", context.userId);
+        retry = applicantEmail ? retry.eq("email", applicantEmail).is("user_id", null) : retry.eq("id", id);
+        const { data: saved } = await retry.maybeSingle();
         if (saved) return { ok: true, id: saved.id, membershipType: saved.membership_type };
       }
       return { ok: false, errors: { form: "We could not save this registration. Please try again." } };
