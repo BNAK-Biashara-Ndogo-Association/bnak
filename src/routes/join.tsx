@@ -38,6 +38,8 @@ import { MpesaPhoneChoice } from "@/components/mpesa-phone-choice";
 import { submitAssistedMembership, submitMembership } from "@/lib/site-forms.functions";
 import { clearAssistedKycDraft, clearKenyaKycDraft, getAssistedKycDraft, getKenyaKycDraft, saveAssistedKycDraft, saveKenyaKycDraft } from "@/lib/registration.functions";
 import { startMembershipMpesaPayment } from "@/lib/mpesa.functions";
+import { membershipDiscount } from "@/lib/membership-discount";
+import { MembershipDiscountField } from "@/components/membership-discount-field";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
 import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE } from "@/lib/membership-application-rules";
 
@@ -486,9 +488,10 @@ function Join({ who }: { who: RegistrationMode }) {
   }
 
   const [paying, setPaying] = useState(false);
+  const [discountCode, setDiscountCode] = useState("");
   async function payWith(phone: string): Promise<MpesaPaymentSession | string> {
     if (!applicationId) return "Your application is not saved yet.";
-    const payment = await startPayment({ data: { applicationId, phone } });
+    const payment = await startPayment({ data: { applicationId, phone, ...(v.membershipType === "micro" ? { discountCode } : {}) } });
     if (payment.ok) { setPaymentNotice(payment.message); return payment.session; }
     return payment.message;
   }
@@ -554,6 +557,9 @@ function Join({ who }: { who: RegistrationMode }) {
   }
 
   const tier = getMembershipTier(v.membershipType);
+  const discount = tier?.id === "micro" ? membershipDiscount(discountCode, tier.id, false) : 0;
+  const checkoutPrice = discount && tier ? `KSh ${tier.amount - discount}` : tier?.price ?? "";
+  const discountField = tier?.id === "micro" ? <MembershipDiscountField code={discountCode} discount={discount} disabled={busy || paying} onChange={setDiscountCode} /> : null;
   const feeLabel = tier?.id === "startup" ? "Annual membership fee" : FEE_LABEL;
 
   function choosePackage(id: string) {
@@ -714,11 +720,14 @@ function Join({ who }: { who: RegistrationMode }) {
         <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application reference</p>
         <p className="mt-1 font-mono text-2xl font-bold text-accent">{done}</p>
         <p className="mt-6 rounded-xl bg-secondary p-4 text-sm">
-          {tier?.name} package · {tier?.price}
+          {tier?.name} package · {checkoutPrice}
           <br />
           <span className="text-muted-foreground">{feeLabel}. Your membership activates once your M-Pesa payment is verified.</span>
         </p>
-        {paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <MpesaPhoneChoice registeredPhone={v.phone} busy={paying} label={`Pay ${tier?.price ?? ""} with M-Pesa`} onPay={(phone) => void startFirstPayment(phone)} />}
+        {paymentSession ? <MpesaPaymentStatusPanel session={paymentSession} purpose="membership" reference={done} phone={v.phone} onRetry={payWith} onPaid={() => void finishPaidMembership()} /> : <>
+          {discountField && <div className="mt-4">{discountField}</div>}
+          <MpesaPhoneChoice registeredPhone={v.phone} busy={paying} disabled={discount === null} label={`Pay ${checkoutPrice} with M-Pesa`} onPay={(phone) => void startFirstPayment(phone)} />
+        </>}
         {paymentNotice ? <p role={paymentSession ? "status" : "alert"} className={`mt-3 text-sm ${paymentSession ? "text-muted-foreground" : "text-destructive"}`}>{paymentNotice}</p> : null}
       </div>
     );
@@ -964,8 +973,9 @@ function Join({ who }: { who: RegistrationMode }) {
                 <p className="mt-1 text-muted-foreground">{fullName} · Kenya{v.gender ? " · " + v.gender : ""}{v.ageGroup ? " · " + v.ageGroup : ""}<br />{v.businessName || v.businessType} · {v.county} County</p>
                 {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email.trim() && <>{v.email}<br /></>}{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
               </div>
+              {discountField}
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">
-                <span className="font-semibold">{feeLabel}</span>
+                <span className="font-semibold">{feeLabel} · {checkoutPrice}</span>
                 <br />
                 <span className="text-muted-foreground">Save your application, then choose the phone number where you want to receive the M-Pesa prompt.</span>
               </p>
@@ -992,7 +1002,7 @@ function Join({ who }: { who: RegistrationMode }) {
             ) : selectingAssistedPackage ? (
               <Button type="button" variant="accent" onClick={confirmAssistedPackage} className="h-auto flex-1 rounded-full px-4 py-4 font-bold">Continue to Review <ChevronRight /></Button>
             ) : (
-              <Button type="button" variant="accent" onClick={() => void submit()} disabled={busy || !mathQuestion} className="h-auto min-w-0 flex-1 whitespace-normal rounded-full px-4 py-4 text-base font-bold">
+              <Button type="button" variant="accent" onClick={() => void submit()} disabled={busy || !mathQuestion || discount === null} className="h-auto min-w-0 flex-1 whitespace-normal rounded-full px-4 py-4 text-base font-bold">
                 {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
                 {busy ? "Saving application…" : mathQuestion ? "Save & choose M-Pesa number" : "Loading verification…"}
               </Button>

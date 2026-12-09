@@ -11,8 +11,19 @@ import {
   paymentStatusForResultCode,
 } from "@/lib/mpesa-rules";
 import { createPaymentToken, hashPaymentToken, paymentTokensEqual, queryStkResultCode } from "@/lib/mpesa.server";
+import { membershipDiscount } from "@/lib/membership-discount";
+import { getMembershipTier } from "@/lib/site-data";
 
 describe("Daraja payment rules", () => {
+  it("reduces the first Micro Business payment to KSh 200 with the Githurai code", () => {
+    const tier = getMembershipTier("micro")!;
+    expect(membershipDiscount(" bnak-githurai ", tier.id, false)).toBe(150);
+    expect(tier.amount - (membershipDiscount("BNAK-GITHURAI", tier.id, false) ?? 0)).toBe(200);
+    expect(membershipDiscount("", tier.id, false)).toBe(0);
+    expect(membershipDiscount("wrong-code", tier.id, false)).toBeNull();
+    expect(membershipDiscount("BNAK-GITHURAI", tier.id, true)).toBeNull();
+    expect(membershipDiscount("BNAK-GITHURAI", "growth", false)).toBeNull();
+  });
   it("uses a queried cancellation only for the matching checkout", async () => {
     const config = { environment: "sandbox" as const, shortcode: "174379", passkey: "test", consumerKey: "test", consumerSecret: "test" };
     const fetchMock = vi.spyOn(globalThis, "fetch")

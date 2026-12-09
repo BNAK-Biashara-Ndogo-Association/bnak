@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { isKenyanPhone } from "@/lib/form-rules";
 
 /** Lets the payer use their registered M-Pesa number or type another one. */
-export function MpesaPhoneChoice({ registeredPhone, busy, label = "Pay with M-Pesa", onPay }: { registeredPhone?: string | null; busy?: boolean; label?: string; onPay: (phone: string) => void }) {
+export function MpesaPhoneChoice({ registeredPhone, busy, disabled, label = "Pay with M-Pesa", onPay }: { registeredPhone?: string | null; busy?: boolean; disabled?: boolean; label?: string; onPay: (phone: string) => void }) {
   const [useOther, setUseOther] = useState(!registeredPhone);
   const [other, setOther] = useState("");
   const [error, setError] = useState("");
@@ -25,6 +25,6 @@ export function MpesaPhoneChoice({ registeredPhone, busy, label = "Pay with M-Pe
     </label>
     {useOther ? <input aria-label="Other M-Pesa number" className="w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX" value={other} onChange={(event) => setOther(event.target.value)} /> : null}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    <Button type="button" size="lg" className="h-12" disabled={busy} onClick={submit}>{busy ? <Loader2 className="animate-spin" /> : null}{label}</Button>
+    <Button type="button" size="lg" className="h-12" disabled={busy || disabled} onClick={submit}>{busy ? <Loader2 className="animate-spin" /> : null}{label}</Button>
   </div>;
 }

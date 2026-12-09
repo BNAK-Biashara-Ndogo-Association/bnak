@@ -1,6 +1,7 @@
 import { isReferrerInvalidError, REFERRER_INVALID_MESSAGE } from "@/lib/referral-rules";
 import { membershipBenefitsUnlocked, membershipCanPay } from "@/lib/membership-status";
 import { primaryMembershipApplication } from "@/lib/membership-application-rules";
+import { membershipDiscount } from "@/lib/membership-discount";
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -17,7 +18,11 @@ import { hashPaymentToken, initiateDarajaPayment, paymentTokensEqual, reconcileC
 
 export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ applicationId: z.string().uuid(), phone: z.string().trim().max(20).refine(isKenyanPhone, "Enter a valid Kenyan M-Pesa phone number").optional() }).strict().parse(input))
+  .inputValidator((input: unknown) => z.object({
+    applicationId: z.string().uuid(),
+    phone: z.string().trim().max(20).refine(isKenyanPhone, "Enter a valid Kenyan M-Pesa phone number").optional(),
+    discountCode: z.string().trim().max(64).optional(),
+  }).strict().parse(input))
   .handler(async ({ data, context }) => {
     const { data: application, error } = await context.supabase.from("membership_applications")
       .select("id,user_id,phone,membership_type,payment_status,membership_expires_at")
@@ -41,6 +46,9 @@ export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
     if (!membershipCanPay(application)) return { ok: false as const, code: "already_paid" as const, message: "Your membership is active. Renewal opens 30 days before it expires." };
     const tier = getMembershipTier(application.membership_type);
     if (!tier) return { ok: false as const, code: "invalid" as const, message: "The selected membership package is unavailable." };
+    const renewal = application.payment_status === "recorded";
+    const discount = membershipDiscount(data.discountCode ?? "", tier.id, renewal);
+    if (discount === null) return { ok: false as const, code: "invalid" as const, message: "This discount code is only valid for a first Micro Business membership payment." };
     const config = createMpesaConfig({
       consumerKey: process.env["MPESA_CONSUMER_KEY"],
       consumerSecret: process.env["MPESA_CONSUMER_SECRET"],
@@ -54,9 +62,9 @@ export const startMembershipMpesaPayment = createServerFn({ method: "POST" })
       purpose: "membership",
       targetId: application.id,
       userId: application.user_id ?? context.userId,
-      amount: tier.amount,
+      amount: tier.amount - discount,
       phone: data.phone || application.phone,
-      description: `BNAK ${tier.name} membership${application.payment_status === "recorded" ? " renewal" : ""}`,
+      description: `BNAK ${tier.name} membership${renewal ? " renewal" : ""}`,
     }, MPESA_CALLBACK_ORIGIN);
   });
 

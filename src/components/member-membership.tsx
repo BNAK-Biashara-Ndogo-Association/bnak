@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MembershipCard } from "@/components/membership-card";
+import { MembershipDiscountField } from "@/components/membership-discount-field";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { discardMembershipApplication, startMembershipAddOnPayment, startMembershipMpesaPayment } from "@/lib/mpesa.functions";
 import { COORDINATOR_FEE, upgradeOptions } from "@/lib/membership-upgrade";
+import { membershipDiscount } from "@/lib/membership-discount";
 import type { MpesaPaymentSession } from "@/lib/mpesa-rules";
 import { BUSINESS_TYPES, COUNTIES, getMembershipTier } from "@/lib/site-data";
 import { createMembershipCard, createMembershipCertificate, downloadCertificate, downloadMembershipCard } from "@/lib/membership-certificate";
@@ -38,9 +40,10 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
   const [rows, setRows] = useState<Row[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [phones, setPhones] = useState<Record<string, string>>({});
+  const [discountCodes, setDiscountCodes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
-  const [session, setSession] = useState<{ id: string; s: MpesaPaymentSession } | null>(null);
+  const [session, setSession] = useState<{ id: string; s: MpesaPaymentSession; discountCode?: string } | null>(null);
   const [editing, setEditing] = useState(false);
   const [credentialBusy, setCredentialBusy] = useState<"certificate" | "card" | null>(null);
 
@@ -82,12 +85,12 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
     }
   }
 
-  async function pay(id: string, phone: string) {
+  async function pay(id: string, phone: string, discountCode: string) {
     if (busy) return;
     setBusy(id); setNotice(""); setSession(null);
     try {
-      const result = await startPayment({ data: { applicationId: id, phone } });
-      if (result.ok) setSession({ id, s: result.session }); else setNotice(result.message);
+      const result = await startPayment({ data: { applicationId: id, phone, discountCode } });
+      if (result.ok) setSession({ id, s: result.session, discountCode }); else setNotice(result.message);
     } catch { setNotice("The M-Pesa prompt could not be started. No payment has been confirmed."); }
     finally { setBusy(""); }
   }
@@ -206,14 +209,19 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
         const paymentAction = membershipApplicationPaymentAction(row, current.id);
         const additionalApplication = paymentAction === "additional";
         const phone = phones[row.id] ?? profile?.phone ?? row.phone;
+        const canUseDiscount = tier?.id === "micro" && paymentAction === "pay";
+        const discountCode = canUseDiscount ? discountCodes[row.id] ?? "" : "";
+        const discount = membershipDiscount(discountCode, row.membership_type, renewing);
+        const checkoutPrice = discount && tier ? `KSh ${tier.amount - discount}` : tier?.price;
         return <div key={row.id} className="rounded-lg bg-secondary p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2"><strong>{tier?.name ?? row.membership_type}</strong>
             <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${additionalApplication ? "bg-muted text-muted-foreground" : tone[st]}`}>{additionalApplication ? "Extra application" : MEMBERSHIP_STATUS_LABEL[st]}</span></div>
           <p className="mt-1 text-xs text-muted-foreground">{row.membership_expires_at ? `Valid until ${fmt(row.membership_expires_at)} · 12 months from payment` : `Applied ${fmt(row.created_at)} · membership starts when payment succeeds`}</p>
           {renewing && row.status !== "verified" ? <p className="mt-1 text-xs text-muted-foreground">Paid — waiting for BNAK KYC verification.</p> : null}
           {tier && (paymentAction === "pay" || paymentAction === "renew") ? <div className="mt-3 grid gap-2">
+            {canUseDiscount && <MembershipDiscountField code={discountCode} discount={discount} disabled={!!busy || session?.id === row.id} onChange={(code) => setDiscountCodes((current) => ({ ...current, [row.id]: code }))} />}
             <label className="text-xs font-semibold">M-Pesa phone number<input type="tel" required className={inputClass} value={phone} onChange={(e) => setPhones((c) => ({ ...c, [row.id]: e.target.value }))} /></label>
-            <Button className="h-12 w-full" variant="accent" disabled={!!busy} onClick={() => void pay(row.id, phone)}>{busy === row.id ? <Loader2 className="animate-spin" /> : null} {renewing ? "Renew" : "Pay"} {tier.price} with M-Pesa</Button>
+            <Button className="h-12 w-full" variant="accent" disabled={!!busy || discount === null} onClick={() => void pay(row.id, phone, discountCode)}>{busy === row.id ? <Loader2 className="animate-spin" /> : null} {renewing ? "Renew" : "Pay"} {checkoutPrice} with M-Pesa</Button>
           </div> : null}
           {additionalApplication ? <p role="status" className="mt-3 rounded-lg border bg-card p-3 text-xs text-muted-foreground">Your {currentPackageName} membership is already paid. This extra application cannot be paid as another package; use your paid membership above for eligible upgrades or renewal.</p> : null}
           {row.payment_status === "pending" && !row.membership_expires_at ? <AlertDialog>
@@ -273,7 +281,7 @@ export function MemberMembershipPanel({ userId, profile, onContinueRegistration 
         </div>;
       })}
       {notice ? <p role="alert" className="text-sm text-destructive">{notice}</p> : null}
-      {session ? <MpesaPaymentStatusPanel session={session.s} purpose="membership" reference={session.id.slice(0, 8).toUpperCase()} phone={rows.find((r) => r.id === session.id)?.phone ?? null} onRetry={async (phone) => { const r = await startPayment({ data: { applicationId: session.id, phone } }); return r.ok ? r.session : r.message; }} onPaid={() => { setSession(null); void load(); void navigate({ to: "/member/welcome" }); }} /> : null}
+      {session ? <MpesaPaymentStatusPanel session={session.s} purpose="membership" reference={session.id.slice(0, 8).toUpperCase()} phone={rows.find((r) => r.id === session.id)?.phone ?? null} onRetry={async (phone) => { const r = await startPayment({ data: { applicationId: session.id, phone, discountCode: session.discountCode ?? "" } }); return r.ok ? r.session : r.message; }} onPaid={() => { setSession(null); void load(); void navigate({ to: "/member/welcome" }); }} /> : null}
     </section>
     <section aria-label="My business details" className="grid gap-3 rounded-xl border bg-card p-4 text-sm">
       <div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-bold text-primary">My business details</h2>
