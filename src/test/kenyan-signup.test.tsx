@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: () => async () => undefined,
 }));
 
-it("collects Kenyan identity, contact, and password in order", async () => {
+async function openSignup() {
   const rootRoute = createRootRoute();
   const component = AuthRoute.options.component;
   const authRoute = createRoute({
@@ -38,14 +38,25 @@ it("collects Kenyan identity, contact, and password in order", async () => {
     staticData: { sitemap: false },
   });
   const joinRoute = createRoute({ getParentRoute: () => rootRoute, path: "join", staticData: { sitemap: true }, component: () => <h1>Continue to membership</h1> });
+  const eacRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "member/eac",
+    staticData: { sitemap: false },
+    validateSearch: (search: Record<string, unknown>) => ({ country: String(search["country"] ?? "") }),
+    component: () => <h1>Continue to EAC membership</h1>,
+  });
   const router = createRouter({
-    routeTree: rootRoute.addChildren([authRoute, joinRoute]),
+    routeTree: rootRoute.addChildren([authRoute, joinRoute, eacRoute]),
     history: createMemoryHistory({ initialEntries: ["/auth?who=self&tier=micro"] }),
   });
   await router.load();
   render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  return router;
+}
 
-  expect(await screen.findByRole("link", { name: "Foreigner" })).toHaveAttribute("href", "/join?audience=foreigner");
+it("collects Kenyan identity, contact, and password in order", async () => {
+  await openSignup();
+  expect(await screen.findByRole("button", { name: "Foreigner" })).toBeInTheDocument();
   expect(screen.queryByLabelText(/^ID number/i)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Resident" }));
   expect(await screen.findByText("Validate", { selector: "[aria-current=step]" })).toBeInTheDocument();
@@ -54,8 +65,11 @@ it("collects Kenyan identity, contact, and password in order", async () => {
 
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
-  fireEvent.change(screen.getByLabelText(/first name as per your ID/i), { target: { value: "Amina" } });
+  fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(screen.getByLabelText(/middle name \(optional\)/i)).not.toBeRequired();
+  fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
   expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
@@ -76,9 +90,46 @@ it("collects Kenyan identity, contact, and password in order", async () => {
   fireEvent.click(screen.getByRole("checkbox", { name: /agree to the BNAK terms/i }));
   fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
   expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
-  expect(signUp).toHaveBeenCalledWith(expect.objectContaining({ email: "amina@example.com" }));
+  expect(signUp).toHaveBeenCalledWith(expect.objectContaining({
+    email: "amina@example.com",
+    options: { data: expect.objectContaining({ full_name: "Amina Wanjiku" }) },
+  }));
   expect(verifyOtp).toHaveBeenCalledWith({ email: "amina@example.com", token: "123456", type: "signup" });
   expect(updateUser).toHaveBeenCalledWith({ password: "password123" });
   expect(setSession).toHaveBeenCalledWith({ access_token: "access", refresh_token: "refresh" });
+  sessionStorage.clear();
+});
+
+it("collects foreign identity details before contact and continues to EAC membership", async () => {
+  const router = await openSignup();
+  fireEvent.click(await screen.findByRole("button", { name: "Foreigner" }));
+  expect(router.state.location.pathname).toBe("/auth");
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/country of citizenship/i), { target: { value: "Uganda" } });
+  expect(screen.getByLabelText(/identity document/i)).toHaveValue("Passport");
+  fireEvent.change(screen.getByLabelText(/passport number/i), { target: { value: "UG123456" } });
+  fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
+  fireEvent.change(screen.getByLabelText(/^middle name/i), { target: { value: "Njeri" } });
+  fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
+  fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "+256712345678" } });
+  fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "amina-ug@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+  fireEvent.change(await screen.findByLabelText(/6-digit verification code/i), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify email code" }));
+  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /agree to the BNAK terms/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+
+  expect(await screen.findByRole("heading", { name: "Continue to EAC membership" })).toBeInTheDocument();
+  expect(router.state.location.search).toEqual({ country: "Uganda" });
+  expect(signUp).toHaveBeenLastCalledWith(expect.objectContaining({
+    email: "amina-ug@example.com",
+    options: { data: expect.objectContaining({ phone: "+256712345678", full_name: "Amina Njeri Wanjiku" }) },
+  }));
   sessionStorage.clear();
 });

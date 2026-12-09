@@ -23,6 +23,7 @@ export const EAC_BUSINESS_TYPES = [
 ] as const;
 
 export const EAC_ID_TYPES = ["Passport", "National ID", "Other / none available"] as const;
+export const eacPhoneSchema = z.string().trim().regex(/^\+?\d[\d\s-]{7,18}$/, "Enter a valid phone number");
 export const EAC_DOCUMENT_KINDS = ["passport", "national_id", "business_permit", "registration_certificate", "other"] as const;
 export const EAC_DOCUMENT_LABELS: Record<(typeof EAC_DOCUMENT_KINDS)[number], string> = {
   passport: "Passport", national_id: "National ID", business_permit: "Business Permit", registration_certificate: "Registration Certificate", other: "Other document",
@@ -54,7 +55,7 @@ export const eacApplicationSchema = z.object({
   submissionId: z.string().uuid(),
   fullName: text("Full name"),
   email: z.string().trim().email("Enter a valid email").max(255),
-  phone: z.string().trim().regex(/^\+?\d[\d\s-]{7,18}$/, "Enter a valid phone number"),
+  phone: eacPhoneSchema,
   country: z.enum(EAC_COUNTRIES, { message: "Choose your EAC country" }),
   citizenConfirmed: z.literal(true, { message: "Confirm you are a citizen of the country you selected. You can only register from your own country." }),
   region: text("Region / Province / District"),

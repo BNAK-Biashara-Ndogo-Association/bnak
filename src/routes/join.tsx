@@ -269,6 +269,12 @@ function Join({ who }: { who: RegistrationMode }) {
         if (identity?.email === user.email.toLowerCase() && typeof identity.idNumber === "string" && /^\d{6,9}$/.test(identity.idNumber)) {
           initialValues.idType = "National ID";
           initialValues.idNumber = identity.idNumber;
+          const fullName = user.user_metadata["full_name"];
+          if (typeof fullName === "string") {
+            const [firstName = "", ...otherNames] = fullName.trim().split(/\s+/);
+            initialValues.firstName = firstName;
+            initialValues.secondName = otherNames.join(" ");
+          }
           const age = identity.age;
           if (typeof age === "number" && age >= 18 && age <= 120) {
             initialValues.ageGroup = AGE_OPTIONS[age <= 24 ? 0 : age <= 35 ? 1 : age <= 45 ? 2 : age <= 60 ? 3 : 4];

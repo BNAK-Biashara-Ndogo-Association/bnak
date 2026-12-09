@@ -7,6 +7,7 @@ import { DiscardRegistrationButton, SavedRegistrationChoice } from "@/components
 import { useStepHistory } from "@/hooks/use-step-history";
 import { MpesaPaymentStatusPanel } from "@/components/mpesa-payment-status";
 import { useAccount } from "@/components/account-context";
+import { FOREIGN_SIGNUP_IDENTITY_KEY, FOREIGN_SIGNUP_ID_TYPES } from "@/lib/account-rules";
 import { supabase } from "@/integrations/supabase/client";
 import { COUNTIES } from "@/lib/site-data";
 import { AGE_OPTIONS, GENDER_OPTIONS, TURNOVER_RANGES } from "@/lib/form-rules";
@@ -106,6 +107,20 @@ function EacPage() {
       setForm((current) => ({ ...current, ...draft.form, country: draft.country }));
       setDocs(draft.docs as Doc[]); setMissing(draft.missing); setStep(draft.step);
       if (draft.package && EAC_PACKAGES.some((p) => p.id === draft.package)) setChosen(draft.package as EacPackageId);
+    } else if (user?.email_confirmed_at && user.email && search.country) {
+      try {
+        const saved = sessionStorage.getItem(FOREIGN_SIGNUP_IDENTITY_KEY);
+        const identity = saved ? JSON.parse(saved) as { email?: string; country?: string; idType?: string; idNumber?: string; age?: number } : null;
+        if (identity?.email === user.email.toLowerCase() && identity.country === search.country &&
+          typeof identity.idNumber === "string" && identity.idNumber.length <= 40 &&
+          FOREIGN_SIGNUP_ID_TYPES.some((type) => type === identity.idType)) {
+          const age = identity.age;
+          const ageGroup = typeof age === "number" && age >= 18 && age <= 120
+            ? AGE_OPTIONS[age <= 24 ? 0 : age <= 35 ? 1 : age <= 45 ? 2 : age <= 60 ? 3 : 4]
+            : "";
+          setForm((current) => ({ ...current, idType: identity.idType ?? "Passport", idNumber: identity.idNumber ?? "", ageGroup }));
+        }
+      } catch { /* The member can enter the details during KYC. */ }
     }
     setSavedRegistration(draft); setDraftChoicePending(!!draft);
     setRestoredOwner(user?.id ?? null);
@@ -152,6 +167,7 @@ function EacPage() {
     try {
       const res = await submit({ data: parsed.data });
       if (!res.ok) { setError(res.message); return; }
+      try { sessionStorage.removeItem(FOREIGN_SIGNUP_IDENTITY_KEY); } catch { /* Storage is unavailable. */ }
       submissionId.current = crypto.randomUUID();
       if (user) clearDraft("eac", user.id);
       setForm({

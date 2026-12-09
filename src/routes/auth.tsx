@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/account-context";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/site-parts";
-import { accountContactSchema, accountSchema, KENYAN_SIGNUP_IDENTITY_KEY, validateKenyanSignupIdentity } from "@/lib/account-rules";
+import { accountContactSchema, accountPasswordSchema, accountSchema, FOREIGN_SIGNUP_IDENTITY_KEY, FOREIGN_SIGNUP_ID_TYPES, foreignSignupContactSchema, KENYAN_SIGNUP_IDENTITY_KEY, validateForeignSignupIdentity, validateKenyanSignupIdentity } from "@/lib/account-rules";
 import {
   accountModeForRegistration,
   parseRegistrationMode,
@@ -47,6 +47,7 @@ export const Route = createFileRoute("/auth")({
 
 const inputClass = "mt-1.5 w-full rounded-xl border bg-background px-4 py-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 const kenyanContactSchema = accountContactSchema.omit({ fullName: true });
+const emptySignupIdentity = { idNumber: "", firstName: "", middleName: "", lastName: "", birthYear: "", country: "", idType: "Passport" };
 
 function createSignupClient() {
   return createClient(import.meta.env["VITE_SUPABASE_URL"], import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], {
@@ -61,14 +62,15 @@ function Account() {
   const { tier, who, eac, eacCountry, assist, partner, kazi } = Route.useSearch();
   const queryClient = useQueryClient();
   const assisting = assist === "1" || who === "other";
-  const hasRegistrationTarget = Boolean(tier || eac || partner || kazi || who || assisting);
   const membershipPackage = tier ? getMembershipTier(tier) : undefined;
   const [accountMode, setMode] = useState<"signin" | "create" | "verify" | "forgot">(accountModeForRegistration(who));
   const mode = assisting ? "signin" : accountMode;
-  const kenyanSignup = !assisting && !eac && !partner && !kazi;
+  const guidedSignup = !assisting && !eac && !partner && !kazi;
   const [signupStep, setSignupStep] = useState(0);
-  const [residentSelected, setResidentSelected] = useState(false);
-  const [identity, setIdentity] = useState({ idNumber: "", firstName: "", birthYear: "" });
+  const [registrationType, setRegistrationType] = useState<"resident" | "foreigner" | null>(null);
+  const foreigner = registrationType === "foreigner";
+  const hasRegistrationTarget = Boolean(tier || eac || partner || kazi || who || assisting || foreigner);
+  const [identity, setIdentity] = useState(emptySignupIdentity);
   const signupClient = useRef<ReturnType<typeof createSignupClient> | null>(null);
   const [codeRequested, setCodeRequested] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -81,8 +83,8 @@ function Account() {
   function changeMode(next: typeof mode) {
     setMode(next); setError(""); setNotice(""); setCode("");
     setSignupStep(0);
-    setResidentSelected(false);
-    setIdentity({ idNumber: "", firstName: "", birthYear: "" });
+    setRegistrationType(null);
+    setIdentity(emptySignupIdentity);
     setCodeRequested(false);
     setAcceptedTerms(false);
     signupClient.current = null;
@@ -96,6 +98,10 @@ function Account() {
     if (selectedEac) {
       const country = eacCountry && (EAC_COUNTRIES as readonly string[]).includes(eacCountry) ? eacCountry : undefined;
       await navigate({ to: "/member/eac", search: { package: selectedEac.id, ...(country ? { country } : {}) } });
+      return;
+    }
+    if (foreigner) {
+      await navigate({ to: "/member/eac", search: { country: identity.country } });
       return;
     }
     await navigate({ to: "/join", search: { ...(tier ? { tier } : {}), ...(assisting ? { who: "other" as const } : {}) } });
@@ -144,18 +150,21 @@ function Account() {
     }
   }
 
-  async function submitKenyanSignup() {
+  const validateSignupIdentity = foreigner ? validateForeignSignupIdentity : validateKenyanSignupIdentity;
+
+  async function submitGuidedSignup() {
+    if (!registrationType) return;
     if (signupStep === 0) {
-      const parsed = validateKenyanSignupIdentity(identity);
+      const parsed = validateSignupIdentity(identity);
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message);
-      setValues((previous) => ({ ...previous, fullName: parsed.data.firstName }));
+      setValues((previous) => ({ ...previous, fullName: parsed.data.fullName }));
       setSignupStep(1);
       return;
     }
 
     const client = signupClient.current ?? (signupClient.current = createSignupClient());
     if (signupStep === 1) {
-      const contact = kenyanContactSchema.safeParse(values);
+      const contact = (foreigner ? foreignSignupContactSchema : kenyanContactSchema).safeParse(values);
       if (!contact.success) throw new Error(contact.error.issues[0]?.message);
       if (!codeRequested) {
         const { email, phone } = contact.data;
@@ -163,7 +172,7 @@ function Account() {
         const { data, error } = await client.auth.signUp({
           email,
           password: crypto.randomUUID(),
-          options: { data: { full_name: identity.firstName.trim(), phone: normalizePhone(phone), verification_email: email } },
+          options: { data: { full_name: values.fullName, phone: normalizePhone(phone), verification_email: email } },
         });
         if (error) throw error;
         if (data.session) throw new Error("Email code verification is unavailable. Contact BNAK support.");
@@ -181,7 +190,7 @@ function Account() {
     }
 
     if (signupStep === 2) {
-      const parsed = accountSchema.safeParse(values);
+      const parsed = accountPasswordSchema.safeParse(values);
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message);
       setSignupStep(3);
       return;
@@ -197,7 +206,10 @@ function Account() {
     if (signInError) throw signInError;
     try {
       const age = new Date().getFullYear() - Number(identity.birthYear);
-      sessionStorage.setItem(KENYAN_SIGNUP_IDENTITY_KEY, JSON.stringify({ email: values.email.toLowerCase(), idNumber: identity.idNumber.trim(), age }));
+      sessionStorage.setItem(foreigner ? FOREIGN_SIGNUP_IDENTITY_KEY : KENYAN_SIGNUP_IDENTITY_KEY, JSON.stringify({
+        email: values.email.toLowerCase(), idNumber: identity.idNumber.trim(), age,
+        ...(foreigner ? { country: identity.country, idType: identity.idType } : {}),
+      }));
     } catch { /* The member can enter the details again during KYC. */ }
     await goToRegistration();
   }
@@ -205,8 +217,8 @@ function Account() {
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(""); setNotice(""); setBusy(true);
     try {
-      if (mode === "create" && kenyanSignup) {
-        await submitKenyanSignup();
+      if (mode === "create" && guidedSignup) {
+        await submitGuidedSignup();
       } else if (mode === "create") {
         const parsed = accountSchema.safeParse(values);
         if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check your details");
@@ -241,9 +253,9 @@ function Account() {
   async function resend() {
     setBusy(true); setError("");
     try {
-      const client = kenyanSignup ? signupClient.current : supabase;
+      const client = guidedSignup ? signupClient.current : supabase;
       if (!client) throw new Error("Request a new verification code to continue.");
-      const { error: resendError } = await client.auth.resend({ type: "signup", email: values.email, ...(kenyanSignup ? {} : { options: { emailRedirectTo: emailReturnUrl() } }) });
+      const { error: resendError } = await client.auth.resend({ type: "signup", email: values.email, ...(guidedSignup ? {} : { options: { emailRedirectTo: emailReturnUrl() } }) });
       if (resendError) throw resendError;
       setNotice("Another confirmation email has been requested. Check your inbox and spam folder.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Please try again"); }
@@ -255,9 +267,9 @@ function Account() {
   if (user && !assisting) return <div className="flex justify-center py-16"><Loader2 aria-label="Opening member account" className="animate-spin text-primary" /></div>;
 
   const creating = mode === "create";
-  const guided = kenyanSignup && creating;
-  const choosingResidency = guided && !residentSelected;
-  const identityReady = guided && signupStep === 0 && validateKenyanSignupIdentity(identity).success;
+  const guided = guidedSignup && creating;
+  const choosingResidency = guided && !registrationType;
+  const identityReady = guided && signupStep === 0 && validateSignupIdentity(identity).success;
   const currentStep = signupStep;
   const showContact = creating && (!guided || signupStep === 1);
   const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2));
@@ -270,7 +282,7 @@ function Account() {
         <Button size="lg" onClick={() => void goToRegistration()}>Continue registration <ArrowRight /></Button>
         <Button variant="outline" onClick={() => void signOut()}>Sign out</Button>
       </div> : <>
-        {membershipPackage && !assisting && !eac && !partner && !kazi && <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-secondary p-4 text-sm">
+        {membershipPackage && !foreigner && !assisting && !eac && !partner && !kazi && <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-secondary p-4 text-sm">
           <div><span className="block text-xs text-muted-foreground">Selected membership</span><strong className="text-primary">{membershipPackage.name}</strong></div>
           <span className="font-bold text-primary">{membershipPackage.price}</span>
         </div>}
@@ -284,11 +296,11 @@ function Account() {
         </div> : null}
         {choosingResidency ? <fieldset className="grid gap-3 rounded-xl border bg-card p-4">
           <legend className="px-1 font-semibold">Choose your registration type</legend>
-          <Button type="button" variant="outline" className="h-12 justify-start" onClick={() => setResidentSelected(true)}>Resident</Button>
-          <Button asChild variant="outline" className="h-12 justify-start"><Link to="/join" search={{ audience: "foreigner" }}>Foreigner</Link></Button>
+          <Button type="button" variant="outline" className="h-12 justify-start" onClick={() => setRegistrationType("resident")}>Resident</Button>
+          <Button type="button" variant="outline" className="h-12 justify-start" onClick={() => setRegistrationType("foreigner")}>Foreigner</Button>
         </fieldset> : <form onSubmit={(event) => void submit(event)} className="grid gap-4">
           {guided && <div className="mb-2">
-            <p className="mb-4 text-right text-sm font-semibold text-primary">Kenyan Citizen</p>
+            <p className="mb-4 text-right text-sm font-semibold text-primary">{foreigner ? "Foreigner" : "Kenyan Citizen"}</p>
             <ol aria-label="Registration progress" className="grid grid-cols-4 gap-1 border-t text-center text-xs sm:text-sm">
               {["Validate", "Contact", "Password", "Complete"].map((label, index) => (
                 <li key={label} aria-current={index === currentStep ? "step" : undefined} className={index === currentStep ? "font-bold text-primary" : "text-muted-foreground"}>
@@ -299,8 +311,22 @@ function Account() {
             </ol>
           </div>}
           {guided && creating && signupStep === 0 && <>
-            <label className="font-semibold">ID number *<input className={inputClass} required inputMode="numeric" maxLength={9} value={identity.idNumber} onChange={(event) => setIdentity({ ...identity, idNumber: event.target.value })} /></label>
-            <label className="font-semibold">First name as per your ID *<input className={inputClass} required autoComplete="given-name" maxLength={100} value={identity.firstName} onChange={(event) => setIdentity({ ...identity, firstName: event.target.value })} /></label>
+            {foreigner && <>
+              <label className="font-semibold">Country of citizenship *<select className={inputClass} required value={identity.country} onChange={(event) => setIdentity({ ...identity, country: event.target.value })}>
+                <option value="">Choose your EAC country</option>
+                {EAC_COUNTRIES.map((country) => <option key={country}>{country}</option>)}
+              </select></label>
+              <label className="font-semibold">Identity document *<select className={inputClass} required value={identity.idType} onChange={(event) => setIdentity({ ...identity, idType: event.target.value, idNumber: "" })}>
+                {FOREIGN_SIGNUP_ID_TYPES.map((type) => <option key={type}>{type}</option>)}
+              </select></label>
+            </>}
+            <label className="font-semibold">{foreigner && identity.idType === "Passport" ? "Passport number" : "ID number"} *<input className={inputClass} required inputMode={foreigner ? "text" : "numeric"} maxLength={foreigner ? 40 : 9} value={identity.idNumber} onChange={(event) => setIdentity({ ...identity, idNumber: event.target.value })} /></label>
+            <fieldset className="grid gap-3">
+              <legend className="mb-2 font-semibold">{foreigner ? "Name as shown on your document" : "Name as shown on your ID"}</legend>
+              <label className="font-semibold">First name *<input className={inputClass} required autoComplete="given-name" maxLength={100} value={identity.firstName} onChange={(event) => setIdentity({ ...identity, firstName: event.target.value })} /></label>
+              <label className="font-semibold">Middle name (optional)<input className={inputClass} autoComplete="additional-name" maxLength={100} value={identity.middleName} onChange={(event) => setIdentity({ ...identity, middleName: event.target.value })} /></label>
+              <label className="font-semibold">Last name *<input className={inputClass} required autoComplete="family-name" maxLength={100} value={identity.lastName} onChange={(event) => setIdentity({ ...identity, lastName: event.target.value })} /></label>
+            </fieldset>
             <label className="font-semibold">Year of birth *<select className={inputClass} required autoComplete="bday-year" value={identity.birthYear} onChange={(event) => setIdentity({ ...identity, birthYear: event.target.value })}>
               <option value="">Select year of birth</option>
               {Array.from({ length: 103 }, (_, index) => oldestAdultYear - index).map((year) => <option key={year} value={year}>{year}</option>)}
@@ -321,7 +347,7 @@ function Account() {
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? ["Next", codeRequested ? "Verify email code" : "Send verification code", "Next", "Complete registration"][signupStep] : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
-          {guided && signupStep === 0 && <Button type="button" variant="outline" onClick={() => setResidentSelected(false)}>Back</Button>}
+          {guided && signupStep === 0 && <Button type="button" variant="outline" onClick={() => { setRegistrationType(null); setIdentity(emptySignupIdentity); }}>Back</Button>}
           {guided && signupStep === 1 && codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button>}
           {guided && (signupStep === 1 || signupStep === 3) && <Button type="button" variant="outline" disabled={busy} onClick={() => {
             setError(""); setNotice("");

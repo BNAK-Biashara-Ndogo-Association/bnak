@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isKenyanPhone } from "@/lib/form-rules";
+import { EAC_COUNTRIES, EAC_ID_TYPES, eacPhoneSchema } from "@/lib/eac-rules";
 
 export const MIN_PASSWORD_LENGTH = 6;
 
@@ -9,22 +10,46 @@ export const accountContactSchema = z.object({
   email: z.string().trim().email("Enter your own email address").max(255),
 });
 
-export const accountSchema = accountContactSchema.extend({
+export const accountPasswordSchema = z.object({
   password: z.string().min(MIN_PASSWORD_LENGTH, "Choose any password with at least 6 characters").max(128),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
   path: ["confirmPassword"], message: "Passwords must match",
 });
+export const accountSchema = accountContactSchema.and(accountPasswordSchema);
+export const foreignSignupContactSchema = accountContactSchema.omit({ fullName: true }).extend({ phone: eacPhoneSchema });
 
 export const KENYAN_SIGNUP_IDENTITY_KEY = "bnak-kenyan-signup-identity";
+export const FOREIGN_SIGNUP_IDENTITY_KEY = "bnak-foreign-signup-identity";
+export const FOREIGN_SIGNUP_ID_TYPES = [EAC_ID_TYPES[0], EAC_ID_TYPES[1]] as const;
 
-export function validateKenyanSignupIdentity(input: { idNumber: string; firstName: string; birthYear: string }, year = new Date().getFullYear()) {
+function signupIdentityFields(year: number) {
   return z.object({
-    idNumber: z.string().trim().regex(/^\d{6,9}$/, "Enter a Kenyan national ID number with 6–9 digits."),
-    firstName: z.string().trim().min(1, "Enter your first name as it appears on your ID.").max(100),
     birthYear: z.string().regex(/^\d{4}$/, "Select your year of birth.")
       .refine((value) => Number(value) <= year - 18 && Number(value) >= year - 120, "Select a valid year of birth."),
-  }).safeParse(input);
+  });
+}
+
+const signupNamesSchema = z.object({
+  firstName: z.string().trim().min(1, "Enter your first name."),
+  middleName: z.string().trim().optional(),
+  lastName: z.string().trim().min(1, "Enter your last name."),
+}).transform(({ firstName, middleName, lastName }) => ({
+  fullName: [firstName, middleName, lastName].filter(Boolean).join(" ").replace(/\s+/g, " "),
+})).refine(({ fullName }) => fullName.length <= 100, "Use 100 characters or fewer for your full name.");
+
+export function validateKenyanSignupIdentity(input: unknown, year = new Date().getFullYear()) {
+  return signupIdentityFields(year).extend({
+    idNumber: z.string().trim().regex(/^\d{6,9}$/, "Enter a Kenyan national ID number with 6–9 digits."),
+  }).and(signupNamesSchema).safeParse(input);
+}
+
+export function validateForeignSignupIdentity(input: unknown, year = new Date().getFullYear()) {
+  return signupIdentityFields(year).extend({
+    country: z.enum(EAC_COUNTRIES, { message: "Choose your country of citizenship." }),
+    idType: z.enum(FOREIGN_SIGNUP_ID_TYPES, { message: "Choose your identity document." }),
+    idNumber: z.string().trim().max(40).regex(/^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*$/, "Enter your passport or national ID number."),
+  }).and(signupNamesSchema).safeParse(input);
 }
 
 export function ownsDocument(userId: string, path: string) {
