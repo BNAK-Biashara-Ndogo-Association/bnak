@@ -6,7 +6,10 @@ const valid = { fullName: "Jane Wanjiku", phone: "0711422163", email: "jane@exam
 describe("Separate account rules", () => {
   it("requires each person's own name", () => { expect(accountSchema.safeParse({ ...valid, fullName: "" }).success).toBe(false); });
   it("requires a phone number", () => { expect(accountSchema.safeParse({ ...valid, phone: "" }).success).toBe(false); });
-  it("requires an email until phone-only verification is configured", () => { expect(accountSchema.safeParse({ ...valid, email: "" }).success).toBe(false); });
+  it("allows signup without an email address and validates one if entered", () => {
+    expect(accountSchema.safeParse({ ...valid, email: "" }).success).toBe(true);
+    expect(accountSchema.safeParse({ ...valid, email: "invalid" }).success).toBe(false);
+  });
   it("requires matching confirmation passwords", () => { expect(accountSchema.safeParse({ ...valid, confirmPassword: "different" }).success).toBe(false); });
   it("allows any password with at least 6 characters", () => {
     expect(accountSchema.safeParse({ ...valid, password: "simple", confirmPassword: "simple" }).success).toBe(true);

@@ -37,7 +37,7 @@ export const Route = createFileRoute("/auth")({
   },
   head: () => ({ meta: [
     { title: "Your BNAK account — create an account or sign in" },
-    { name: "description", content: "Create your own BNAK account, confirm your email and securely save your membership application." },
+    { name: "description", content: "Create your BNAK account with an email address or mobile number and securely save your membership application." },
     { property: "og:title", content: "Your BNAK account" },
     { property: "og:description", content: "Separate accounts and secure sign-in for BNAK membership applications." },
     { property: "og:type", content: "website" },
@@ -54,6 +54,13 @@ function createSignupClient() {
   return createClient(import.meta.env["VITE_SUPABASE_URL"], import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
+}
+
+function signupContact(email: string, phone: string) {
+  if (email) return { email };
+  const mobile = accountPhone(phone);
+  if (!mobile) throw new Error("Enter a mobile number with its country code.");
+  return { phone: mobile };
 }
 
 function Account() {
@@ -173,14 +180,14 @@ function Account() {
   async function signUp(client: ReturnType<typeof createSignupClient>, credentials: Parameters<typeof client.auth.signUp>[0], idNumber?: string) {
     const { data, error } = await client.auth.signUp(credentials);
     const email = "email" in credentials ? credentials.email : undefined;
-    if (email && (
-      error?.code === "user_already_exists" || error?.code === "email_exists" ||
+    if (
+      error?.code === "user_already_exists" || error?.code === "email_exists" || error?.code === "phone_exists" ||
       /already (?:been )?registered/i.test(error?.message ?? "") || data.user?.identities?.length === 0
-    )) {
-      throw new Error(duplicateEmailMessage);
+    ) {
+      throw new Error(email ? duplicateEmailMessage : "An account with this mobile number already exists. Please sign in or reset your password.");
     }
     if (error) {
-      if (error.code === "unexpected_failure" || error.status === 500) {
+      if ((idNumber || email) && (error.code === "unexpected_failure" || error.status === 500)) {
         await assertNoDuplicate({ idNumber, email });
       }
       throw error;
@@ -206,19 +213,20 @@ function Account() {
   // Instant signup: no verification code. Used when signupCodesEnabled is false.
   async function createAccountWithoutCode() {
     const email = values.email.trim().toLowerCase();
-    if (!email) throw new Error("Enter your email address.");
+    const contact = signupContact(email, values.phone);
     const idNumber = guidedSignup ? identity.idNumber.trim() : undefined;
-    await assertNoDuplicate({ idNumber, email });
+    if (idNumber || email) await assertNoDuplicate({ idNumber, email: email || undefined });
     const data = await signUp(createSignupClient(), {
-      email,
+      ...contact,
       password: values.password,
       options: { data: {
-        full_name: values.fullName, phone: normalizePhone(values.phone), verification_email: email,
+        full_name: values.fullName, phone: normalizePhone(values.phone),
+        ...(email ? { verification_email: email } : {}),
         ...(idNumber ? { bnak_signup_id_number: idNumber } : {}),
       } },
     }, idNumber);
     if (!data.session) {
-      throw new Error("Email confirmation is still turned on in the backend. Turn it off to allow instant signup.");
+      throw new Error(`${email ? "Email" : "Mobile number"} confirmation is still turned on in the backend. Turn it off to allow instant signup.`);
     }
     await finishSignup(data.session);
   }
@@ -237,10 +245,7 @@ function Account() {
       const contact = (foreigner ? foreignSignupContactSchema : kenyanSignupContactSchema).safeParse({ ...values, email: values.email.trim() });
       if (!contact.success) throw new Error(contact.error.issues[0]?.message);
       const { email, phone } = contact.data;
-      if (!email) {
-        if (!signupCodesEnabled) throw new Error("Enter your email address.");
-        if (!accountPhone(phone)) throw new Error("Enter a mobile number with its country code to receive a text message.");
-      }
+      if (!email && !accountPhone(phone)) throw new Error("Enter a mobile number with its country code.");
       setValues((previous) => ({ ...previous, email, phone }));
       setSignupStep(2);
       return;
@@ -319,21 +324,36 @@ function Account() {
           // A detached signup client never replaces a helper's current session.
           await createAccountWithoutCode();
         } else {
-          await assertNoDuplicate({ email: parsed.data.email });
-          const signup = await signUp(createSignupClient(), {
-            email: parsed.data.email, password: parsed.data.password,
-            options: { emailRedirectTo: emailReturnUrl(), data: { full_name: parsed.data.fullName, phone: normalizePhone(parsed.data.phone), verification_email: parsed.data.email } },
+          const { email, phone, fullName, password } = parsed.data;
+          const contact = signupContact(email, phone);
+          if (email) await assertNoDuplicate({ email });
+          const client = createSignupClient();
+          const signup = await signUp(client, {
+            ...contact,
+            password,
+            options: {
+              ...(email ? { emailRedirectTo: emailReturnUrl() } : {}),
+              data: { full_name: fullName, phone: normalizePhone(phone), ...(email ? { verification_email: email } : {}) },
+            },
           });
-          if (signup.session) throw new Error("Email code verification is unavailable. Contact BNAK support.");
+          if (signup.session) throw new Error("Contact verification is unavailable. Contact BNAK support.");
+          signupClient.current = client;
           setMode("verify");
-          setValues((previous) => ({ ...previous, password: "", confirmPassword: "" }));
-          setNotice("Check your email for the 6-digit verification code and enter it below.");
+          setValues((previous) => ({ ...previous, email, phone, password: "", confirmPassword: "" }));
+          setNotice(email ? "Enter the 6-digit code sent to your email." : "Enter the 6-digit code sent to your phone.");
         }
       } else if (mode === "verify") {
-        if (!/^\d{6}$/.test(code.trim())) throw new Error("Enter the 6-digit code from your email");
-        const { error: verificationError } = await supabase.auth.verifyOtp({ email: values.email, token: code.trim(), type: "signup" });
-        if (verificationError) throw verificationError;
-        await goToRegistration();
+        const token = code.trim();
+        if (!/^\d{6}$/.test(token)) throw new Error("Enter the 6-digit verification code.");
+        const client = signupClient.current;
+        if (!client) throw new Error("Your setup session expired. Please start again.");
+        const phone = values.email ? null : accountPhone(values.phone);
+        const { data, error } = await (phone
+          ? client.auth.verifyOtp({ phone, token, type: "sms" })
+          : client.auth.verifyOtp({ email: values.email, token, type: "signup" }));
+        if (error) throw error;
+        if (!data.session) throw new Error("Contact verification could not be completed. Please try again.");
+        await finishSignup(data.session);
       } else if (mode === "forgot") {
         const phone = accountPhone(values.email);
         if (phone) {
@@ -364,7 +384,7 @@ function Account() {
         }
       } else {
         const phone = accountPhone(values.email);
-        const credentials = phone && !assisting ? { phone, password: values.password } : { email: values.email.trim(), password: values.password };
+        const credentials = phone ? { phone, password: values.password } : { email: values.email.trim(), password: values.password };
         const { error: signinError } = await supabase.auth.signInWithPassword(credentials);
         if (signinError) throw signinError;
         await continueAfterSignIn();
@@ -377,9 +397,9 @@ function Account() {
     if (!signupCodesEnabled) return;
     setBusy(true); setError("");
     try {
-      const client = guidedSignup ? signupClient.current : supabase;
+      const client = signupClient.current;
       if (!client) throw new Error("Request a new verification code to continue.");
-      const phone = guidedSignup && !values.email ? accountPhone(values.phone) : null;
+      const phone = !values.email ? accountPhone(values.phone) : null;
       const { error: resendError } = await (phone ? client.auth.resend({ type: "sms", phone })
         : client.auth.resend({ type: "signup", email: values.email, ...(guidedSignup ? {} : { options: { emailRedirectTo: emailReturnUrl() } }) }));
       if (resendError) throw resendError;
@@ -400,15 +420,15 @@ function Account() {
   const signupSteps = [{ id: 0, label: "Validate" }, { id: 1, label: "Contact" }, { id: 2, label: "Password" }, { id: 3, label: "Complete" }];
   const showContact = creating && (!guided || signupStep === 1);
   const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2)) || phoneRecoveryVerified;
-  const contactLogin = !assisting && (mode === "signin" || mode === "forgot");
-  const phoneCode = (guided && !values.email) || (mode === "forgot" && !!accountPhone(values.email));
-  const emailOptional = guided && signupCodesEnabled;
+  const contactLogin = mode === "signin" || mode === "forgot";
+  const phoneCode = ((guided || mode === "verify") && !values.email) || (mode === "forgot" && !!accountPhone(values.email));
+  const emailOptional = creating;
   const oldestAdultYear = new Date().getFullYear() - 18;
   return <>
-    <PageHeader eyebrow={assisting ? "Register someone else" : "Your account"} title={assisting ? (user ? "Continue to applicant registration" : "Sign in to register someone else") : creating ? "Create your BNAK account" : mode === "verify" ? "Confirm your email" : mode === "forgot" ? "Reset your password" : "Welcome to BNAK"} intro={assisting ? "Use your own account to register the applicant and track their application." : "Your own account keeps your details and ID documents separate."} />
+    <PageHeader eyebrow={assisting ? "Register someone else" : "Your account"} title={assisting ? (user ? "Continue to applicant registration" : "Sign in to register someone else") : creating ? "Create your BNAK account" : mode === "verify" ? (phoneCode ? "Confirm your mobile number" : "Confirm your email") : mode === "forgot" ? "Reset your password" : "Welcome to BNAK"} intro={assisting ? "Use your own account to register the applicant and track their application." : "Your own account keeps your details and ID documents separate."} />
     <section className="mx-auto max-w-lg px-5 py-10">
       {user && assisting ? <div className="grid gap-4">
-        <p className="font-semibold">Signed in as {user.email}</p>
+        <p className="font-semibold">Signed in as {user.email || user.phone}</p>
         <Button size="lg" onClick={() => void goToRegistration()}>Continue registration <ArrowRight /></Button>
         <Button variant="outline" onClick={() => void signOut()}>Sign out</Button>
       </div> : <>
@@ -466,7 +486,7 @@ function Account() {
             {!guided && <label className="font-semibold">Full name *<input className={inputClass} required autoComplete="name" value={values.fullName} onChange={(event) => setValues({ ...values, fullName: event.target.value })} /></label>}
             <label className="font-semibold">Phone number *<input className={inputClass} type="tel" required autoComplete="tel" readOnly={guided && codeRequested} value={values.phone} onChange={(event) => setValues({ ...values, phone: event.target.value })} /></label>
           </> : null}
-          {(!guided || showContact) && <label className="font-semibold">{contactLogin ? "Email address or mobile number *" : emailOptional ? "Email address (optional)" : "Email address *"}<input className={inputClass} type={contactLogin ? "text" : "email"} required={!emailOptional} autoComplete={contactLogin ? "username" : "email"} readOnly={mode === "verify" || codeRequested} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} />{emailOptional && <span className="block text-xs font-normal text-muted-foreground">Leave email blank to receive a code by text message.</span>}</label>}
+          {mode !== "verify" && (!guided || showContact) && <label className="font-semibold">{contactLogin ? "Email address or mobile number *" : emailOptional ? "Email address (optional)" : "Email address *"}<input className={inputClass} type={contactLogin ? "text" : "email"} required={!emailOptional} autoComplete={contactLogin ? "username" : "email"} readOnly={codeRequested} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} />{emailOptional && <span className="block text-xs font-normal text-muted-foreground">{signupCodesEnabled ? "Leave email blank to receive a code by text message." : "Leave email blank to sign up with your mobile number."}</span>}</label>}
           {showPassword ? <label className="font-semibold">Password *<PasswordInput className={inputClass} required minLength={creating || phoneRecoveryVerified ? 6 : 1} autoComplete={creating || phoneRecoveryVerified ? "new-password" : "current-password"} value={values.password} onChange={(event) => setValues({ ...values, password: event.target.value })} />{creating || phoneRecoveryVerified ? <span className="mt-1 block text-xs font-normal text-muted-foreground">Choose a password with at least 6 characters.</span> : null}</label> : null}
           {((creating && showPassword) || phoneRecoveryVerified) ? <label className="font-semibold">Confirm password *<PasswordInput className={inputClass} required autoComplete="new-password" value={values.confirmPassword} onChange={(event) => setValues({ ...values, confirmPassword: event.target.value })} /></label> : null}
           {(mode === "verify" || awaitingSignupCode || (mode === "forgot" && codeRequested && !phoneRecoveryVerified)) ? <label className="font-semibold">6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label> : null}
@@ -476,7 +496,7 @@ function Account() {
           </label>}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? (signupStep < 3 ? "Next" : awaitingSignupCode ? (phoneCode ? "Verify text message code" : "Verify email code") : "Complete registration") : creating ? "Create account" : mode === "verify" ? "Verify email code" : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}</Button>
+          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? (signupStep < 3 ? "Next" : awaitingSignupCode ? (phoneCode ? "Verify text message code" : "Verify email code") : "Complete registration") : creating ? "Create account" : mode === "verify" ? (phoneCode ? "Verify text message code" : "Verify email code") : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}</Button>
           {guided && signupStep === 0 && !eac && <Button type="button" variant="outline" onClick={() => { setRegistrationType(null); setIdentity(emptySignupIdentity); }}>Back</Button>}
           {awaitingSignupCode && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>{phoneCode ? "Resend text message" : "Resend email"}</Button>}
           {guided && signupStep > 0 && !codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => {
@@ -484,7 +504,7 @@ function Account() {
             setSignupStep(signupStep - 1);
           }}>Back</Button>}
         </form>}
-        {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>Resend email</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
+        {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>{phoneCode ? "Resend text message" : "Resend email"}</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
         {creating ? <p className="mt-5 text-sm text-muted-foreground">Account creation does not activate membership. Complete KYC and a verified payment activate it.</p> : null}
       </>}
     </section>

@@ -201,7 +201,7 @@ it("checks ID and email, requires terms, and signs in immediately when codes are
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
   const email = screen.getByLabelText(/email address/i);
-  expect(email).toBeRequired();
+  expect(email).not.toBeRequired();
   fireEvent.change(email, { target: { value: "new@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(await screen.findByText("Password", { selector: "[aria-current=step]" })).toBeInTheDocument();
@@ -229,4 +229,33 @@ it("checks ID and email, requires terms, and signs in immediately when codes are
   expect(checkDuplicate).toHaveBeenLastCalledWith({ data: { idNumber: "12345678", email: "new@example.com" } });
   expect(signUp).toHaveBeenCalledOnce();
   expect(setSession).toHaveBeenLastCalledWith({ access_token: "access", refresh_token: "refresh" });
+});
+
+it("creates an instant mobile account when the applicant leaves email blank", async () => {
+  signUp.mockClear();
+  checkDuplicate.mockClear();
+  await openSignup(false);
+  fireEvent.click(await screen.findByRole("button", { name: "Resident" }));
+  fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
+  fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
+  fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
+  fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
+  expect(screen.getByLabelText(/email address \(optional\)/i)).not.toBeRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.change(await screen.findByLabelText(/^password \*/i), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /agree to the BNAK terms/i }));
+  signUp.mockResolvedValueOnce({ data: { session: { access_token: "mobile-access", refresh_token: "mobile-refresh" } }, error: null });
+  fireEvent.click(screen.getByRole("button", { name: "Complete registration" }));
+
+  expect(await screen.findByRole("heading", { name: "Continue to membership" })).toBeInTheDocument();
+  expect(checkDuplicate).toHaveBeenCalledExactlyOnceWith({ data: { idNumber: "12345678", email: undefined } });
+  expect(signUp).toHaveBeenCalledExactlyOnceWith({
+    phone: "+254712345678", password: "password123",
+    options: { data: { full_name: "Amina Wanjiku", phone: "0712345678", bnak_signup_id_number: "12345678" } },
+  });
+  expect(setSession).toHaveBeenLastCalledWith({ access_token: "mobile-access", refresh_token: "mobile-refresh" });
 });

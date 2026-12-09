@@ -4,10 +4,15 @@ import { EAC_COUNTRIES, EAC_ID_TYPES, eacPhoneSchema } from "@/lib/eac-rules";
 
 export const MIN_PASSWORD_LENGTH = 6;
 
+const optionalSignupEmail = z.string().trim().pipe(z.union([
+  z.literal(""),
+  z.string().email("Enter your own email address").max(255),
+]));
+
 export const accountContactSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name").max(100),
   phone: z.string().trim().refine(isKenyanPhone, "Enter a Kenyan mobile number"),
-  email: z.string().trim().email("Enter your own email address").max(255),
+  email: optionalSignupEmail,
 });
 
 export const accountPasswordSchema = z.object({
@@ -17,8 +22,7 @@ export const accountPasswordSchema = z.object({
   path: ["confirmPassword"], message: "Passwords must match",
 });
 export const accountSchema = accountContactSchema.and(accountPasswordSchema);
-const optionalSignupEmail = z.union([accountContactSchema.shape.email, z.literal("")]);
-export const kenyanSignupContactSchema = accountContactSchema.omit({ fullName: true }).extend({ email: optionalSignupEmail });
+export const kenyanSignupContactSchema = accountContactSchema.omit({ fullName: true });
 export const foreignSignupContactSchema = kenyanSignupContactSchema.extend({ phone: eacPhoneSchema });
 
 export function accountPhone(value: string): string | null {
