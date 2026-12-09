@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ownsDocument } from "@/lib/account-rules";
+import { isReferrerInvalidError } from "@/lib/referral-rules";
 import { EXISTING_MEMBERSHIP_APPLICATION_MESSAGE, membershipSubmissionAction } from "@/lib/membership-application-rules";
 import { agentSchema, assistedMembershipSchema, contactSchema, formatIssues, membershipSchema, normalizePhone, type FieldErrors } from "./form-rules";
 import { professionalLoanSchema, LOAN_FILE_TYPES, LOAN_MAX_FILE_BYTES, validLoanFileHeader } from "./loan-rules";
@@ -329,6 +330,7 @@ async function saveAssistedMembership(input: unknown, ownerId: string, helperEma
     id,
     user_id: null,
     registered_by: ownerId,
+    referral_input: d.referralInput || null,
     full_name: d.fullName,
     business_name: d.businessName,
     registered_business_name: d.registeredBusinessName || null,
@@ -355,6 +357,7 @@ async function saveAssistedMembership(input: unknown, ownerId: string, helperEma
     interests: d.interests ?? [],
   });
   if (error) {
+    if (isReferrerInvalidError(error.message)) return { ok: false, errors: { referralInput: "Enter an active BNAK member number or leave the field blank." } };
     console.error("assisted membership insert failed", error.message);
     if (error.code === "23505") {
       let retry = supabaseAdmin.from("membership_applications").select("id,membership_type").eq("registered_by", ownerId);

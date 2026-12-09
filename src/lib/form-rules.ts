@@ -2,6 +2,7 @@
 // Browser-safe: imported by both the forms UI and the server functions.
 
 import { z } from "zod";
+import { looksLikeReferral, normalizeReferral } from "@/lib/referral-rules";
 
 /** Kenyan mobile numbers: 07xx xx xx xx, 01xx xx xx xx, or +2547xx / +2541xx. */
 export const KENYA_PHONE = /^(?:\+?254|0)(?:7|1)\d{8}$/;
@@ -95,7 +96,11 @@ const remainingMembershipSchema = stepBusinessSchema.merge(stepPackageSchema).an
 }));
 
 export const membershipSchema = stepAboutSchema.and(remainingMembershipSchema);
-export const assistedMembershipSchema = assistedAboutSchema.and(remainingMembershipSchema);
+export const assistedMembershipSchema = assistedAboutSchema.and(remainingMembershipSchema).and(z.object({
+  referralInput: z.string().trim().max(40).transform(normalizeReferral)
+    .refine((value) => !value || looksLikeReferral(value), "Enter a BNAK member number, for example BNAK-M000123.")
+    .optional(),
+}));
 
 export const contactSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(100, "Name must be under 100 characters"),

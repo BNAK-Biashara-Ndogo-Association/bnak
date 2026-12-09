@@ -61,6 +61,12 @@ describe("Membership application rules", () => {
     expect(validateMembership({ ...VALID, email: "" }).errors["email"]).toBeTruthy();
     expect(validateMembership(VALID).ok).toBe(true);
   });
+  it("accepts an optional BNAK member number on assisted registrations", () => {
+    expect(validateMembership({ ...VALID, referralInput: "" }, true).ok).toBe(true);
+    expect(validateMembership({ ...VALID, referralInput: " bnak-m000123 " }, true).data).toMatchObject({ referralInput: "BNAK-M000123" });
+    expect(validateMembership({ ...VALID, referralInput: "12345678" }, true).errors["referralInput"]).toBeTruthy();
+    expect(validateMembership({ ...VALID, referralInput: "BNAK-M000123" }).data).not.toHaveProperty("referralInput");
+  });
   it("discards the obsolete honeypot value in saved membership drafts", () => {
     const result = validateMembership({ ...VALID, companyWebsite: "https://example.com/" + "x".repeat(500) });
     expect(result.ok).toBe(true);

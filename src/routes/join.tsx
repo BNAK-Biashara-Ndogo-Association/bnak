@@ -64,9 +64,11 @@ type Values = {
   businessName: string; businessType: string; premises: string; county: string; constituency: string; ward: string; estate: string;
   interests: string[]; membershipType: string; assistedPackagePending: boolean;
   registeredBusinessName: string; registrationNumber: string; certificatePath: string; farmingType: string; turnoverRange: string; coordinatorArea: string; coordinatorRole: string;
+  referralInput: string;
 };
 
 const EMPTY: Values = {
+  referralInput: "",
   firstName: "", secondName: "", phone: "", email: "", country: "Kenya", gender: "", ageGroup: "", idType: "", idNumber: "", idFrontPath: "", idBackPath: "",
   businessName: "", businessType: "", premises: "", county: "", constituency: "", ward: "", estate: "",
   interests: [], membershipType: "micro", assistedPackagePending: true, registeredBusinessName: "", registrationNumber: "", certificatePath: "", farmingType: "", turnoverRange: "", coordinatorArea: "", coordinatorRole: "",
@@ -329,7 +331,7 @@ function Join({ who }: { who: RegistrationMode }) {
         setFreshValues(null);
         const { fullName: legacyName, ...draftValues } = validDraft.values;
         const [firstName = "", ...remainingNames] = typeof legacyName === "string" ? legacyName.trim().split(/\s+/) : [];
-        delete draftValues["referralInput"];
+        if (!assisted || typeof draftValues["referralInput"] !== "string") delete draftValues["referralInput"];
         delete draftValues["referredByMember"];
         const savedPackagePending = draftValues["assistedPackagePending"];
         setV({
@@ -1014,6 +1016,14 @@ function Join({ who }: { who: RegistrationMode }) {
                 {assisted ? <p className="mt-2 break-words text-muted-foreground">{v.email.trim() && <>{v.email}<br /></>}{v.phone} · {v.idType}: {v.idNumber}<br />{[v.constituency, v.ward, v.estate.trim()].filter(Boolean).join(" · ")}</p> : null}
               </div>
               {discountField}
+              {assisted && <div className="rounded-xl border bg-card p-4 text-sm">
+                <label htmlFor="referralInput" className="block font-semibold">Referrer’s BNAK member number (optional)</label>
+                <input id="referralInput" className={field} value={v.referralInput} maxLength={40} placeholder="BNAK-M000123"
+                  onChange={(event) => set("referralInput", event.target.value)} autoCapitalize="characters" spellCheck={false}
+                  aria-invalid={Boolean(errors["referralInput"])} aria-describedby="assisted-referral-help" />
+                <p id="assisted-referral-help" className="mt-1 text-muted-foreground">The referring member earns a 20% commission after payment is verified.</p>
+                <Err msg={errors["referralInput"]} />
+              </div>}
               <p className="mt-2 rounded-xl bg-secondary p-4 text-sm">
                 <span className="font-semibold">{feeLabel} · {checkoutPrice}</span>
                 <br />
