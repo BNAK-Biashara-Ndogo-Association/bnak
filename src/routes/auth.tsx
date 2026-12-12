@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleRegistrationTarget } from "@/lib/google-auth-return";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Loader2, Mail } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/account-context";
@@ -443,6 +443,8 @@ function Account() {
   const showPassword = mode === "signin" || (creating && (!guided || signupStep === 2)) || phoneRecoveryVerified;
   const contactLogin = mode === "signin" || mode === "forgot";
   const phoneCode = ((guided || mode === "verify") && !values.email) || (mode === "forgot" && !!accountPhone(values.email));
+  const verifyCodeLabel = phoneCode ? "Verify text message code" : "Verify email code";
+  const showSignupBack = guided && !codeRequested && (signupStep > 0 || !eac);
   const emailOptional = creating;
   const oldestAdultYear = new Date().getFullYear() - 18;
   return <>
@@ -517,13 +519,23 @@ function Account() {
           </label>}
           {notice ? <p role="status" className="rounded-lg bg-secondary p-4 text-sm text-primary">{notice}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className="h-12">{busy ? <Loader2 className="animate-spin" /> : <Mail />}{guided ? (signupStep < 3 ? "Next" : awaitingSignupCode ? (phoneCode ? "Verify text message code" : "Verify email code") : "Complete registration") : creating ? "Create account" : mode === "verify" ? (phoneCode ? "Verify text message code" : "Verify email code") : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}</Button>
-          {guided && signupStep === 0 && !eac && <Button type="button" variant="outline" onClick={() => { setRegistrationType(null); setIdentity(emptySignupIdentity); }}>Back</Button>}
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            {showSignupBack && <Button type="button" variant="outline" disabled={busy} className="h-14 min-w-24 rounded-full px-6 text-lg font-semibold shadow-none" onClick={() => {
+              setError("");
+              setNotice("");
+              if (signupStep === 0) {
+                setRegistrationType(null);
+                setIdentity(emptySignupIdentity);
+              } else {
+                setSignupStep(signupStep - 1);
+              }
+            }}>Back</Button>}
+            <Button type="submit" disabled={busy || (guided && signupStep === 0 && !identityReady)} className={guided ? "h-14 min-w-40 rounded-full px-8 text-lg font-semibold shadow-none disabled:bg-gray-300 disabled:text-white disabled:opacity-100" : "h-12 w-full"}>
+              {busy && <Loader2 className="animate-spin" />}
+              {guided ? (awaitingSignupCode ? verifyCodeLabel : ["Validate", "Next", "Next", "Complete registration"][signupStep]) : creating ? "Create account" : mode === "verify" ? verifyCodeLabel : mode === "forgot" ? (phoneRecoveryVerified ? "Save new password" : phoneCode ? (codeRequested ? "Verify code" : "Send verification code") : "Send reset link") : "Sign in"}
+            </Button>
+          </div>
           {awaitingSignupCode && <Button type="button" variant="outline" disabled={busy} onClick={() => void resend()}>{phoneCode ? "Resend text message" : "Resend email"}</Button>}
-          {guided && signupStep > 0 && !codeRequested && <Button type="button" variant="outline" disabled={busy} onClick={() => {
-            setError(""); setNotice("");
-            setSignupStep(signupStep - 1);
-          }}>Back</Button>}
         </form>}
         {!assisting && (mode === "verify" ? <div className="mt-4 grid gap-3"><Button variant="outline" disabled={busy} onClick={() => void resend()}>{phoneCode ? "Resend text message" : "Resend email"}</Button><Button variant="ghost" onClick={() => changeMode("signin")}>Back to sign in</Button></div> : mode === "signin" ? <div className="mt-4 grid gap-3"><Button variant="link" onClick={() => changeMode("forgot")}>Forgot password?</Button></div> : <Button className="mt-4" variant="link" onClick={() => changeMode("signin")}>Back to sign in</Button>)}
         {creating ? <p className="mt-5 text-sm text-muted-foreground">Account creation does not activate membership. Complete KYC and a verified payment activate it.</p> : null}

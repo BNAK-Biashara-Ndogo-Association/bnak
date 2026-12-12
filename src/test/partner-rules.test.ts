@@ -3,9 +3,9 @@ import { partnerApplicationSchema, partnerFee, commissionIsActive, commissionRev
 
 const base = { applicationId: crypto.randomUUID(), companyName: "Acme Ltd", organisationType: "Limited company", registrationNumber: "PVT-123", contactPerson: "Jane", position: "CEO", phone: "0712345678", email: "a@b.co", areaDescription: "We want to supply affordable seeds to traders in our county and co-host training days.", tier: "national" as const };
 describe("partner registration", () => {
-  it("charges County Partner KSh 15,000 and National Partner KSh 20,000", () => {
-    expect(partnerFee("county")).toBe(15000);
-    expect(partnerFee("national")).toBe(20000);
+  it("charges County Partner KSh 150,000 and National Partner KSh 200,000", () => {
+    expect(partnerFee("county")).toBe(150000);
+    expect(partnerFee("national")).toBe(200000);
   });
   it("accepts a free-text area of partnership", () => { expect(partnerApplicationSchema.safeParse(base).success).toBe(true); });
   it("requires business or organisation type for the public directory", () => { expect(partnerApplicationSchema.safeParse({ ...base, organisationType: "" }).success).toBe(false); });

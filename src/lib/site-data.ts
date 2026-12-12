@@ -114,8 +114,8 @@ export const PARTNERSHIP_FEES = [
   {
     id: "county",
     name: "County Market Partner",
-    amount: 15000,
-    price: "KSh 15,000",
+    amount: 150000,
+    price: "KSh 150,000",
     perks: [
       "Be part of the county MSME network.",
       "Access local markets.",
@@ -126,8 +126,8 @@ export const PARTNERSHIP_FEES = [
   {
     id: "national",
     name: "National Market Partner",
-    amount: 20000,
-    price: "KSh 20,000",
+    amount: 200000,
+    price: "KSh 200,000",
     perks: [
       "Be part of the national MSME network.",
       "Access all 47 county markets.",

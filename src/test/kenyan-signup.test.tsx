@@ -82,15 +82,15 @@ it("collects Kenyan identity, contact, and password in order", async () => {
   expect(screen.queryByText("Who are you registering?")).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
 
-  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/^ID number/i), { target: { value: "12345678" } });
   fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
-  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
   expect(screen.getByLabelText(/middle name \(optional\)/i)).not.toBeRequired();
   fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
-  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("button", { name: "Validate" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
 
   expect(await screen.findByText("Contact", { selector: "[aria-current=step]" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "0712345678" } });
@@ -124,7 +124,7 @@ it("collects foreign identity details before contact and continues to EAC member
   const router = await openSignup();
   fireEvent.click(await screen.findByRole("button", { name: "Foreigner" }));
   expect(router.state.location.pathname).toBe("/auth");
-  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/country of citizenship/i), { target: { value: "Uganda" } });
   expect(screen.getByLabelText(/identity document/i)).toHaveValue("Passport");
   fireEvent.change(screen.getByLabelText(/passport number/i), { target: { value: "UG123456" } });
@@ -132,7 +132,7 @@ it("collects foreign identity details before contact and continues to EAC member
   fireEvent.change(screen.getByLabelText(/^middle name/i), { target: { value: "Njeri" } });
   fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
 
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "+256712345678" } });
   fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "amina-ug@example.com" } });
@@ -178,7 +178,7 @@ it("keeps contact details editable when text message verification is unavailable
   fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
   fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
   const phone = await screen.findByLabelText(/phone number/i);
   fireEvent.change(phone, { target: { value: "0712345678" } });
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -211,7 +211,7 @@ it("checks ID and email, requires terms, and signs in immediately when codes are
   fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
   fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
   const email = screen.getByLabelText(/email address/i);
   expect(email).not.toBeRequired();
@@ -253,7 +253,7 @@ it("creates an instant mobile account when the applicant leaves email blank", as
   fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: "Amina" } });
   fireEvent.change(screen.getByLabelText(/^last name/i), { target: { value: "Wanjiku" } });
   fireEvent.change(screen.getByLabelText(/^year of birth/i), { target: { value: "1990" } });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
   fireEvent.change(await screen.findByLabelText(/phone number/i), { target: { value: "0712345678" } });
   expect(screen.getByLabelText(/email address \(optional\)/i)).not.toBeRequired();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));

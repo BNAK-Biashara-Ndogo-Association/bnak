@@ -52,7 +52,7 @@ describe("Requested membership rules", () => {
 });
 describe("partnership fees and no uploads", () => {
   it("displays the updated County and National Partner prices", () => {
-    expect(PARTNERSHIP_FEES.map((f) => f.price)).toEqual(["KSh 15,000", "KSh 20,000"]);
+    expect(PARTNERSHIP_FEES.map((f) => f.price)).toEqual(["KSh 150,000", "KSh 200,000"]);
   });
   it("Growth SME needs a registration number, not a certificate upload", () => { expect(businessRegistrationSchema.safeParse({ turnoverRange: "Below KSh 50,000", membershipType: "growth", registeredBusinessName: "Duka Ltd", registrationNumber: "BN-123" }).success).toBe(true); });
 });
